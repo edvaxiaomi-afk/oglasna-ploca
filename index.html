@@ -1,0 +1,3479 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Školska Oglasna Ploča</title>
+
+  <!-- ============================================================
+       TAILWIND CSS CDN
+  ============================================================ -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- ============================================================
+       GOOGLE FONTS — Orbitron (display/clock) + Exo 2 (UI)
+  ============================================================ -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- ============================================================
+       FIREBASE CDN (v9 compat)
+  ============================================================ -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    /* ============================================================
+       CSS CUSTOM PROPERTIES — TEMA I BOJE
+    ============================================================ */
+    :root {
+      --bg-deep:        #020b18;
+      --bg-mid:         #041224;
+      --bg-card:        rgba(4, 25, 55, 0.65);
+      --bg-card-hover:  rgba(6, 35, 75, 0.80);
+      --border-glow:    rgba(0, 180, 255, 0.25);
+      --neon-blue:      #00b4ff;
+      --neon-cyan:      #00fff7;
+      --neon-green:     #00ff88;
+      --neon-yellow:    #ffe600;
+      --neon-red:       #ff2244;
+      --neon-orange:    #ff7700;
+      --text-primary:   #e8f4ff;
+      --text-secondary: #7ab8d4;
+      --text-muted:     #3a6080;
+      --accent:         #0077cc;
+      --glass-blur:     16px;
+
+      /* TICKER */
+      --ticker-bg:      #003366;
+      --ticker-text:    #ffffff;
+      --ticker-speed:   60s;
+
+      /* PLASMA/MONITOR mode multiplier — JS će ovo mijenjati */
+      --scale: 1;
+    }
+
+    /* PLASMA MODE overrides */
+    body.plasma-mode {
+      --scale: 1.35;
+      --glass-blur: 24px;
+      --neon-blue:  #00d4ff;
+      --neon-cyan:  #00fff7;
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: 'Exo 2', sans-serif;
+      background: var(--bg-deep);
+      color: var(--text-primary);
+    }
+
+    /* Kiosk — spriječi interakciju */
+    body {
+      user-select: none;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+    }
+
+    /* ============================================================
+       ANIMATED BACKGROUND MESH
+    ============================================================ */
+    #bg-mesh {
+      position: fixed; inset: 0; z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 15% 10%, rgba(0,120,255,0.12) 0%, transparent 70%),
+        radial-gradient(ellipse 60% 50% at 85% 80%, rgba(0,200,255,0.09) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 70% at 50% 50%, rgba(0,50,120,0.07) 0%, transparent 80%),
+        linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-mid) 100%);
+      animation: meshShift 18s ease-in-out infinite alternate;
+    }
+
+    @keyframes meshShift {
+      0%   { filter: hue-rotate(0deg) brightness(1); }
+      50%  { filter: hue-rotate(8deg) brightness(1.05); }
+      100% { filter: hue-rotate(-5deg) brightness(0.97); }
+    }
+
+    /* Grid lines overlay */
+    #bg-grid {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0,100,200,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,100,200,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    /* ============================================================
+       LAYOUT WRAPPER
+    ============================================================ */
+    #app {
+      position: relative; z-index: 1;
+      display: flex; flex-direction: column;
+      width: 100vw; height: 100vh;
+      gap: 0;
+    }
+
+    /* ============================================================
+       GLASS CARD MIXIN
+    ============================================================ */
+    .glass {
+      background: var(--bg-card);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
+      border: 1px solid var(--border-glow);
+      border-radius: calc(12px * var(--scale));
+    }
+
+    .glass-bright {
+      background: rgba(5, 30, 65, 0.75);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
+      border: 1px solid rgba(0, 180, 255, 0.35);
+      border-radius: calc(12px * var(--scale));
+    }
+
+    /* ============================================================
+       NEON GLOW UTILITIES
+    ============================================================ */
+    .glow-blue  { text-shadow: 0 0 12px var(--neon-blue), 0 0 30px rgba(0,180,255,0.4); }
+    .glow-cyan  { text-shadow: 0 0 10px var(--neon-cyan), 0 0 25px rgba(0,255,247,0.35); }
+    .glow-green { text-shadow: 0 0 10px var(--neon-green), 0 0 25px rgba(0,255,136,0.35); }
+    .glow-red   { text-shadow: 0 0 12px var(--neon-red),  0 0 30px rgba(255,34,68,0.45); }
+    .glow-yellow{ text-shadow: 0 0 10px var(--neon-yellow),0 0 25px rgba(255,230,0,0.35); }
+
+    .box-glow-blue  { box-shadow: 0 0 18px rgba(0,180,255,0.3), inset 0 0 10px rgba(0,180,255,0.05); }
+    .box-glow-green { box-shadow: 0 0 18px rgba(0,255,136,0.25), inset 0 0 10px rgba(0,255,136,0.05); }
+    .box-glow-red   { box-shadow: 0 0 25px rgba(255,34,68,0.5), inset 0 0 15px rgba(255,34,68,0.1); }
+    .box-glow-yellow{ box-shadow: 0 0 18px rgba(255,230,0,0.3), inset 0 0 10px rgba(255,230,0,0.05); }
+
+    /* ============================================================
+       TOP BAR
+    ============================================================ */
+    #topbar {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: calc(16px * var(--scale));
+      padding: calc(10px * var(--scale)) calc(24px * var(--scale));
+      background: rgba(2, 15, 35, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(0, 150, 255, 0.2);
+      box-shadow: 0 4px 30px rgba(0,0,0,0.5);
+    }
+
+    /* Logo sekcija */
+    #topbar-left {
+      display: flex; align-items: center;
+      gap: calc(12px * var(--scale));
+    }
+
+    #school-logo {
+      width: calc(52px * var(--scale));
+      height: calc(52px * var(--scale));
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--neon-blue), #0044aa);
+      display: flex; align-items: center; justify-content: center;
+      font-size: calc(22px * var(--scale));
+      border: 2px solid rgba(0, 180, 255, 0.5);
+      box-shadow: 0 0 15px rgba(0,180,255,0.4);
+      flex-shrink: 0;
+    }
+
+    #school-name {
+      font-size: calc(18px * var(--scale));
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    #school-subtitle {
+      font-size: calc(11px * var(--scale));
+      color: var(--text-secondary);
+      font-weight: 400;
+      letter-spacing: 0.05em;
+    }
+
+    /* Sredina — naziv dana / datum */
+    #topbar-center {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 2px;
+    }
+
+    #current-day {
+      font-size: calc(14px * var(--scale));
+      font-weight: 600;
+      color: var(--neon-cyan);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    #current-date {
+      font-size: calc(22px * var(--scale));
+      font-weight: 700;
+      color: var(--text-primary);
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    /* Desno — sat + vremenska prognoza */
+    #topbar-right {
+      display: flex; align-items: center;
+      gap: calc(20px * var(--scale));
+    }
+
+    #weather-widget {
+      display: flex; flex-direction: column;
+      align-items: flex-end; gap: 2px;
+    }
+
+    #weather-main {
+      display: flex; align-items: center;
+      gap: calc(8px * var(--scale));
+    }
+
+    #weather-icon {
+      font-size: calc(28px * var(--scale));
+    }
+
+    #weather-temp {
+      font-size: calc(26px * var(--scale));
+      font-weight: 800;
+      color: var(--neon-yellow);
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    #weather-details {
+      font-size: calc(10px * var(--scale));
+      color: var(--text-secondary);
+      display: flex; gap: calc(10px * var(--scale));
+    }
+
+    #clock-display {
+      font-family: 'Orbitron', sans-serif;
+      font-size: calc(46px * var(--scale));
+      font-weight: 900;
+      color: var(--neon-blue);
+      letter-spacing: 0.05em;
+      line-height: 1;
+      text-shadow: 0 0 20px var(--neon-blue), 0 0 50px rgba(0,180,255,0.3);
+    }
+
+    #clock-seconds {
+      font-size: calc(22px * var(--scale));
+      color: var(--text-secondary);
+      vertical-align: super;
+    }
+
+    /* ============================================================
+       MAIN CONTENT AREA
+    ============================================================ */
+    #main-content {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: calc(12px * var(--scale));
+      padding: calc(12px * var(--scale)) calc(16px * var(--scale));
+      min-height: 0;
+    }
+
+    /* Plasma mode: širi desni panel */
+    body.plasma-mode #main-content {
+      grid-template-columns: 1fr 420px;
+    }
+
+    /* ============================================================
+       LIJEVA KOLONA — Obavijesti + Slideshow
+    ============================================================ */
+    #left-column {
+      display: flex; flex-direction: column;
+      gap: calc(10px * var(--scale));
+      min-height: 0; overflow: hidden;
+    }
+
+    /* Sekcija naslov */
+    .section-header {
+      display: flex; align-items: center;
+      gap: calc(8px * var(--scale));
+      padding: 0 4px;
+      flex-shrink: 0;
+    }
+
+    .section-header-line {
+      flex: 1; height: 1px;
+      background: linear-gradient(90deg, rgba(0,180,255,0.5), transparent);
+    }
+
+    .section-header-title {
+      font-size: calc(11px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--neon-blue);
+    }
+
+    .section-header-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--neon-blue);
+      box-shadow: 0 0 8px var(--neon-blue);
+      animation: dotPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.7); }
+    }
+
+    /* ============================================================
+       OBAVIJESTI AREA
+    ============================================================ */
+    #notices-area {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #notices-scroll-container {
+      position: absolute; inset: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      display: flex; flex-direction: column;
+      gap: calc(8px * var(--scale));
+      padding-right: 4px;
+    }
+
+    #notices-scroll-container::-webkit-scrollbar { display: none; }
+
+    /* Kartica obavijesti */
+    .notice-card {
+      flex-shrink: 0;
+      padding: calc(14px * var(--scale)) calc(18px * var(--scale));
+      border-left-width: 4px;
+      border-left-style: solid;
+      transition: all 0.3s ease;
+      animation: slideInLeft 0.5s ease forwards;
+    }
+
+    @keyframes slideInLeft {
+      from { opacity: 0; transform: translateX(-20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .notice-card.priority-normal  { border-left-color: var(--neon-blue); }
+    .notice-card.priority-vazno   { border-left-color: var(--neon-yellow); }
+    .notice-card.priority-hitno   { border-left-color: var(--neon-red); animation: slideInLeft 0.5s ease forwards, cardPulse 2s ease-in-out infinite; }
+
+    @keyframes cardPulse {
+      0%, 100% { border-left-color: var(--neon-red); box-shadow: 0 0 10px rgba(255,34,68,0.2); }
+      50% { border-left-color: #ff6688; box-shadow: 0 0 25px rgba(255,34,68,0.5); }
+    }
+
+    .notice-badge {
+      display: inline-flex; align-items: center;
+      gap: 4px;
+      font-size: calc(9px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 4px;
+      margin-bottom: calc(6px * var(--scale));
+    }
+
+    .badge-normal  { background: rgba(0,180,255,0.15); color: var(--neon-blue); border: 1px solid rgba(0,180,255,0.3); }
+    .badge-vazno   { background: rgba(255,230,0,0.15); color: var(--neon-yellow); border: 1px solid rgba(255,230,0,0.3); }
+    .badge-hitno   { background: rgba(255,34,68,0.15); color: var(--neon-red); border: 1px solid rgba(255,34,68,0.3); }
+
+    .notice-title {
+      font-size: calc(16px * var(--scale));
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: calc(4px * var(--scale));
+      line-height: 1.3;
+    }
+
+    .notice-content {
+      font-size: calc(13px * var(--scale));
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .notice-meta {
+      display: flex; gap: calc(12px * var(--scale));
+      margin-top: calc(8px * var(--scale));
+      font-size: calc(10px * var(--scale));
+      color: var(--text-muted);
+    }
+
+    /* ============================================================
+       EMPTY STATE / SCREENSAVER
+    ============================================================ */
+    #screensaver {
+      display: none;
+      position: absolute; inset: 0;
+      flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: calc(20px * var(--scale));
+    }
+
+    #screensaver.active { display: flex; }
+
+    .screensaver-logo {
+      width: calc(100px * var(--scale));
+      height: calc(100px * var(--scale));
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(0,120,255,0.3), rgba(0,50,150,0.3));
+      border: 2px solid rgba(0,180,255,0.4);
+      display: flex; align-items: center; justify-content: center;
+      font-size: calc(44px * var(--scale));
+      animation: floatLogo 4s ease-in-out infinite;
+      box-shadow: 0 0 40px rgba(0,180,255,0.3);
+    }
+
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-12px) scale(1.03); }
+    }
+
+    .screensaver-text {
+      font-size: calc(18px * var(--scale));
+      color: var(--text-muted);
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      animation: fadeInOut 3s ease-in-out infinite;
+    }
+
+    @keyframes fadeInOut {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 0.8; }
+    }
+
+    .screensaver-dots {
+      display: flex; gap: 8px;
+    }
+
+    .screensaver-dots span {
+      width: calc(8px * var(--scale));
+      height: calc(8px * var(--scale));
+      border-radius: 50%;
+      background: var(--neon-blue);
+      animation: dotBounce 1.4s ease-in-out infinite;
+    }
+
+    .screensaver-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .screensaver-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes dotBounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1.2); opacity: 1; }
+    }
+
+    /* Slideshow slika */
+    #slideshow-container {
+      position: absolute; inset: 0;
+      display: none;
+    }
+
+    #slideshow-container.active { display: block; }
+
+    .slide-image {
+      position: absolute; inset: 0;
+      opacity: 0;
+      transition: opacity 1.5s ease-in-out;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      border-radius: calc(12px * var(--scale));
+    }
+
+    .slide-image.active { opacity: 1; }
+
+    /* ============================================================
+       DESNA KOLONA — Raspored / Časovnik
+    ============================================================ */
+    #right-column {
+      display: flex; flex-direction: column;
+      gap: calc(10px * var(--scale));
+      min-height: 0;
+    }
+
+    /* ============================================================
+       CURRENT PERIOD CARD (veliki countdown)
+    ============================================================ */
+    #current-period-card {
+      flex-shrink: 0;
+      padding: calc(16px * var(--scale)) calc(18px * var(--scale));
+      text-align: center;
+    }
+
+    #period-label {
+      font-size: calc(10px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: calc(4px * var(--scale));
+    }
+
+    #period-name {
+      font-size: calc(20px * var(--scale));
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-bottom: calc(2px * var(--scale));
+    }
+
+    #period-time-range {
+      font-size: calc(11px * var(--scale));
+      color: var(--text-muted);
+      margin-bottom: calc(12px * var(--scale));
+    }
+
+    #countdown-display {
+      font-family: 'Orbitron', sans-serif;
+      font-size: calc(52px * var(--scale));
+      font-weight: 900;
+      line-height: 1;
+      margin-bottom: calc(4px * var(--scale));
+    }
+
+    #countdown-label {
+      font-size: calc(10px * var(--scale));
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      margin-bottom: calc(12px * var(--scale));
+    }
+
+    /* Progress bar */
+    #period-progress-wrap {
+      width: 100%;
+      height: calc(5px * var(--scale));
+      background: rgba(255,255,255,0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #period-progress-bar {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 1s linear;
+      background: linear-gradient(90deg, var(--neon-blue), var(--neon-cyan));
+      box-shadow: 0 0 10px var(--neon-blue);
+    }
+
+    /* ============================================================
+       RASPORED ČASOVA — lista
+    ============================================================ */
+    #schedule-card {
+      flex: 1;
+      min-height: 0;
+      padding: calc(10px * var(--scale)) calc(12px * var(--scale));
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      gap: calc(6px * var(--scale));
+    }
+
+    #schedule-title {
+      font-size: calc(10px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      padding-bottom: calc(6px * var(--scale));
+      border-bottom: 1px solid rgba(0,150,255,0.1);
+    }
+
+    #schedule-list {
+      flex: 1;
+      overflow-y: auto;
+      scrollbar-width: none;
+      display: flex; flex-direction: column;
+      gap: calc(3px * var(--scale));
+    }
+
+    #schedule-list::-webkit-scrollbar { display: none; }
+
+    .schedule-row {
+      display: grid;
+      grid-template-columns: 24px 1fr auto;
+      align-items: center;
+      gap: calc(8px * var(--scale));
+      padding: calc(6px * var(--scale)) calc(8px * var(--scale));
+      border-radius: calc(6px * var(--scale));
+      transition: all 0.3s ease;
+      font-size: calc(11px * var(--scale));
+    }
+
+    .schedule-row.is-break {
+      background: rgba(0,100,180,0.06);
+      opacity: 0.7;
+    }
+
+    /* ===== AKTIVNI ČAS — svijetla plava boja koja se ističe ===== */
+    .schedule-row.is-current {
+      background: linear-gradient(135deg, rgba(0,150,255,0.22), rgba(0,100,200,0.14));
+      border: 1px solid rgba(0,200,255,0.45);
+      box-shadow: 0 0 16px rgba(0,180,255,0.22), inset 0 0 8px rgba(0,150,255,0.07);
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Neaktivni časovi — tamniji i zatamnjeniji */
+    .schedule-row:not(.is-current):not(.is-break) {
+      background: rgba(0,20,60,0.25);
+    }
+
+    .schedule-row.is-past { opacity: 0.30; }
+
+    .schedule-num {
+      width: calc(22px * var(--scale));
+      height: calc(22px * var(--scale));
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: calc(9px * var(--scale));
+      font-weight: 700;
+      background: rgba(0,120,200,0.2);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .schedule-row.is-current .schedule-num {
+      background: var(--neon-blue);
+      color: var(--bg-deep);
+      box-shadow: 0 0 10px var(--neon-blue);
+    }
+
+    .schedule-period-name {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .schedule-row.is-current .schedule-period-name {
+      color: #ffffff;
+      font-weight: 700;
+      text-shadow: 0 0 8px rgba(0,200,255,0.4);
+    }
+
+    .schedule-row.is-break .schedule-period-name {
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .schedule-time {
+      font-family: 'Orbitron', sans-serif;
+      font-size: calc(9px * var(--scale));
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    .schedule-row.is-current .schedule-time {
+      color: var(--neon-cyan);
+    }
+
+    /* ============================================================
+       BELL SYSTEM — Zvono vizualni indikator
+    ============================================================ */
+    #bell-indicator {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      z-index: 9000;
+      background: radial-gradient(ellipse at center, rgba(0,180,255,0.95) 0%, rgba(0,80,180,0.92) 100%);
+      border-radius: 50%;
+      width: 240px;
+      height: 240px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 0 80px rgba(0,180,255,0.7), 0 0 160px rgba(0,100,255,0.4);
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #bell-indicator.active {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 1;
+      animation: bellPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    #bell-indicator.hiding {
+      transform: translate(-50%, -50%) scale(0.8);
+      opacity: 0;
+    }
+
+    @keyframes bellPop {
+      0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+      60% { transform: translate(-50%, -50%) scale(1.08); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+
+    .bell-icon {
+      font-size: 72px;
+      animation: bellRing 0.5s ease-in-out infinite alternate;
+      filter: drop-shadow(0 0 20px rgba(255,255,255,0.8));
+    }
+
+    @keyframes bellRing {
+      0% { transform: rotate(-18deg); }
+      100% { transform: rotate(18deg); }
+    }
+
+    .bell-text {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      text-align: center;
+      letter-spacing: 0.1em;
+      text-shadow: 0 0 10px rgba(255,255,255,0.8);
+      padding: 0 16px;
+      line-height: 1.3;
+    }
+
+    /* Zvona ikonica u rasporedu */
+    .schedule-row .bell-badge {
+      font-size: 10px;
+      background: rgba(0,180,255,0.15);
+      border: 1px solid rgba(0,180,255,0.3);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: var(--neon-cyan);
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+
+    /* ============================================================
+       VIKEND / PRAZNIK MODE
+    ============================================================ */
+    #special-mode-overlay {
+      display: none;
+      flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: calc(16px * var(--scale));
+      text-align: center;
+      padding: calc(20px * var(--scale));
+    }
+
+    #special-mode-overlay.active { display: flex; }
+
+    .special-mode-icon {
+      font-size: calc(56px * var(--scale));
+      animation: floatIcon 3s ease-in-out infinite;
+    }
+
+    @keyframes floatIcon {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    .special-mode-title {
+      font-size: calc(28px * var(--scale));
+      font-weight: 900;
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .special-mode-subtitle {
+      font-size: calc(13px * var(--scale));
+      color: var(--text-secondary);
+    }
+
+    /* ============================================================
+       TICKER — scrolling text na dnu
+    ============================================================ */
+    #ticker-bar {
+      flex-shrink: 0;
+      height: calc(40px * var(--scale));
+      background: var(--ticker-bg, #003366);
+      border-top: 1px solid rgba(0,150,255,0.2);
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #ticker-label {
+      flex-shrink: 0;
+      padding: 0 calc(16px * var(--scale));
+      font-size: calc(12px * var(--scale));
+      font-weight: 800;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--neon-cyan);
+      background: rgba(0,40,100,0.8);
+      height: 100%;
+      display: flex; align-items: center;
+      border-right: 2px solid rgba(0,180,255,0.3);
+      white-space: nowrap;
+      z-index: 2;
+    }
+
+    #ticker-track {
+      flex: 1;
+      overflow: hidden;
+      height: 100%;
+      position: relative;
+    }
+
+    #ticker-text {
+      display: inline-block;
+      white-space: nowrap;
+      padding-left: 100%;
+      font-size: calc(14px * var(--scale));
+      font-weight: 500;
+      color: var(--ticker-text);
+      line-height: calc(40px * var(--scale));
+      animation: ticker var(--ticker-speed) linear infinite;
+    }
+
+    @keyframes ticker {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* ============================================================
+       EMERGENCY ALERT POPUP
+    ============================================================ */
+    #emergency-overlay {
+      display: none;
+      position: fixed; inset: 0; z-index: 9999;
+      background: #cc0014;
+      flex-direction: column;
+      align-items: center; justify-content: center;
+      text-align: center;
+      gap: calc(20px * var(--scale));
+      animation: emergencyFlash 0.6s ease-in-out infinite;
+    }
+
+    #emergency-overlay.active { display: flex; }
+
+    @keyframes emergencyFlash {
+      0%   { background: #cc0014; box-shadow: inset 0 0 120px rgba(255,0,0,0.4); }
+      50%  { background: #ff0020; box-shadow: inset 0 0 200px rgba(255,0,0,0.7); }
+      100% { background: #cc0014; box-shadow: inset 0 0 120px rgba(255,0,0,0.4); }
+    }
+
+    /* Scanlines overlay */
+    #emergency-overlay::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        rgba(0,0,0,0.12) 3px,
+        rgba(0,0,0,0.12) 4px
+      );
+      pointer-events: none;
+      animation: scanMove 3s linear infinite;
+    }
+
+    @keyframes scanMove {
+      from { background-position: 0 0; }
+      to   { background-position: 0 100px; }
+    }
+
+    .emergency-icon {
+      font-size: calc(80px * var(--scale));
+      animation: emergencyPulse 0.5s ease-in-out infinite;
+      filter: drop-shadow(0 0 20px rgba(255,255,200,0.8));
+    }
+
+    @keyframes emergencyPulse {
+      0%, 100% { transform: scale(1);    opacity: 1; }
+      50%       { transform: scale(1.12); opacity: 0.85; }
+    }
+
+    #emergency-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: calc(52px * var(--scale));
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 0 40px rgba(255,255,255,0.8), 0 0 80px rgba(255,200,200,0.5);
+      letter-spacing: 0.06em;
+      animation: titleFlash 0.6s ease-in-out infinite;
+    }
+
+    @keyframes titleFlash {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.88; }
+    }
+
+    #emergency-message {
+      font-size: calc(24px * var(--scale));
+      font-weight: 600;
+      color: rgba(255,255,255,0.95);
+      max-width: calc(800px * var(--scale));
+      line-height: 1.4;
+      text-shadow: 0 0 10px rgba(255,200,200,0.4);
+    }
+
+    #emergency-time {
+      font-family: 'Orbitron', sans-serif;
+      font-size: calc(16px * var(--scale));
+      color: rgba(255,255,255,0.75);
+      letter-spacing: 0.12em;
+    }
+
+    /* Pulsing border */
+    #emergency-overlay::after {
+      content: '';
+      position: absolute; inset: 12px;
+      border: 4px solid rgba(255,255,255,0.5);
+      border-radius: 10px;
+      animation: borderPulse 0.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes borderPulse {
+      0%, 100% { opacity: 0.35; transform: scale(1); box-shadow: 0 0 0px rgba(255,255,255,0); }
+      50%       { opacity: 1;    transform: scale(1.003); box-shadow: 0 0 30px rgba(255,255,255,0.3); }
+    }
+
+    /* ============================================================
+       MODE BADGE — Sakriven u plasma modu (ne pokazujemo na TV-u)
+    ============================================================ */
+    #mode-badge {
+      position: fixed;
+      top: 8px; right: 12px;
+      z-index: 100;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(0,180,255,0.2);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* U plasma modu badge je potpuno skriven — nije za TV ekran */
+    body.plasma-mode #mode-badge {
+      display: none !important;
+    }
+
+    /* ============================================================
+       LIVE INDICATOR
+    ============================================================ */
+    .live-indicator {
+      display: inline-flex; align-items: center;
+      gap: 5px;
+      font-size: calc(9px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--neon-green);
+    }
+
+    .live-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      box-shadow: 0 0 6px var(--neon-green);
+      animation: livePulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes livePulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.5); opacity: 0.6; }
+    }
+
+    /* ============================================================
+       TRANSITION EFFECT — PAGE LOAD
+    ============================================================ */
+    #page-transition {
+      position: fixed; inset: 0; z-index: 9998;
+      background: var(--bg-deep);
+      animation: pageReveal 1.2s ease forwards;
+      pointer-events: none;
+    }
+
+    @keyframes pageReveal {
+      0%   { opacity: 1; }
+      70%  { opacity: 1; }
+      100% { opacity: 0; display: none; }
+    }
+
+    /* Animacija kartica pri učitavanju */
+    .fade-in-up {
+      animation: fadeInUp 0.6s ease both;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in-up:nth-child(1) { animation-delay: 0.8s; }
+    .fade-in-up:nth-child(2) { animation-delay: 1.0s; }
+    .fade-in-up:nth-child(3) { animation-delay: 1.2s; }
+    .fade-in-up:nth-child(4) { animation-delay: 1.4s; }
+
+    /* ============================================================
+       RESPONSIVE UTILITY CLASSES ZA TAILWIND
+    ============================================================ */
+
+    /* Sakrij u monitor modu elemente koji su samo za plazmu */
+    body:not(.plasma-mode) .plasma-only { display: none !important; }
+    body.plasma-mode .monitor-only { display: none !important; }
+
+    /* ============================================================
+       SCROLLBAR (vidljiv u mode nekim slučajevima)
+    ============================================================ */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,150,255,0.2); border-radius: 2px; }
+
+    /* ============================================================
+       TEMA OVERRIDES — School Gold
+    ============================================================ */
+    body.theme-gold {
+      --bg-deep:        #0d0900;
+      --bg-mid:         #1a1100;
+      --bg-card:        rgba(35, 22, 0, 0.70);
+      --bg-card-hover:  rgba(55, 35, 0, 0.85);
+      --border-glow:    rgba(255, 185, 0, 0.30);
+      --neon-blue:      #ffc300;
+      --neon-cyan:      #ffe066;
+      --neon-green:     #e8ff44;
+      --neon-yellow:    #ffe600;
+      --neon-red:       #ff4422;
+      --neon-orange:    #ff8800;
+      --accent:         #cc8800;
+      --text-primary:   #fff4d0;
+      --text-secondary: #c9a53a;
+      --text-muted:     #7a5f18;
+      --ticker-bg:      #1f1600;
+      --ticker-text:    #fff4d0;
+      --glass-blur:     18px;
+    }
+
+    body.theme-gold #bg-mesh {
+      background:
+        radial-gradient(ellipse 80% 60% at 15% 10%, rgba(200,140,0,0.12) 0%, transparent 70%),
+        radial-gradient(ellipse 60% 50% at 85% 80%, rgba(255,180,0,0.09) 0%, transparent 60%),
+        linear-gradient(180deg, #0e0a00 0%, #1a1100 100%);
+    }
+
+    body.theme-gold #bg-grid {
+      background-image:
+        linear-gradient(rgba(200,140,0,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(200,140,0,0.06) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    body.theme-gold #period-progress-bar {
+      background: linear-gradient(90deg, #ffc300, #ff8800) !important;
+      box-shadow: 0 0 10px rgba(255,195,0,0.6) !important;
+    }
+    body.theme-gold .live-dot {
+      background: #ffc300;
+      box-shadow: 0 0 6px #ffc300;
+    }
+    body.theme-gold #ticker-bar {
+      background: var(--ticker-bg) !important;
+      border-top-color: rgba(255,185,0,0.3);
+    }
+    body.theme-gold #ticker-label {
+      background: rgba(30,18,0,0.85);
+      border-right-color: rgba(255,185,0,0.35);
+      color: var(--neon-cyan);
+    }
+    body.theme-gold #ticker-text { color: var(--ticker-text); }
+    body.theme-gold #topbar {
+      border-bottom-color: rgba(255,185,0,0.20);
+      background: rgba(10,7,0,0.90);
+    }
+    body.theme-gold #school-logo {
+      background: linear-gradient(135deg, var(--neon-blue), #664400);
+      border-color: rgba(255,185,0,0.5);
+      box-shadow: 0 0 15px rgba(255,195,0,0.4);
+    }
+    body.theme-gold #clock-display {
+      color: var(--neon-blue);
+      text-shadow: 0 0 20px var(--neon-blue), 0 0 50px rgba(255,195,0,0.3);
+    }
+    body.theme-gold #current-day { color: var(--neon-cyan); }
+    body.theme-gold .special-mode-title { color: var(--neon-blue); }
+    body.theme-gold #current-period-card {
+      background: rgba(35,22,0,0.80);
+    }
+    body.theme-gold .glass-bright {
+      background: rgba(35,22,0,0.78);
+      border-color: rgba(255,195,0,0.28);
+    }
+    body.theme-gold .screensaver-dots span { background: var(--neon-blue); }
+    body.theme-gold #weather-temp { color: var(--neon-yellow); }
+
+    /* ============================================================
+       TEMA OVERRIDES — Red Theme
+    ============================================================ */
+    body.theme-red {
+      --bg-deep:        #0f0004;
+      --bg-mid:         #1a000a;
+      --bg-card:        rgba(45, 0, 12, 0.72);
+      --bg-card-hover:  rgba(65, 0, 20, 0.88);
+      --border-glow:    rgba(255, 40, 70, 0.28);
+      --neon-blue:      #ff2244;
+      --neon-cyan:      #ff6688;
+      --neon-green:     #ff8800;
+      --neon-yellow:    #ffcc00;
+      --neon-red:       #ff0033;
+      --neon-orange:    #ff5500;
+      --accent:         #cc0033;
+      --text-primary:   #ffe8ec;
+      --text-secondary: #cc4466;
+      --text-muted:     #6a2030;
+      --ticker-bg:      #1a0008;
+      --ticker-text:    #ffe8ec;
+      --glass-blur:     18px;
+    }
+
+    body.theme-red #bg-mesh {
+      background:
+        radial-gradient(ellipse 80% 60% at 15% 10%, rgba(200,0,40,0.12) 0%, transparent 70%),
+        radial-gradient(ellipse 60% 50% at 85% 80%, rgba(255,0,60,0.09) 0%, transparent 60%),
+        linear-gradient(180deg, #0f0005 0%, #1a000a 100%);
+    }
+
+    body.theme-red #bg-grid {
+      background-image:
+        linear-gradient(rgba(200,0,50,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(200,0,50,0.06) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+
+    body.theme-red #period-progress-bar {
+      background: linear-gradient(90deg, #ff2244, #ff5500) !important;
+      box-shadow: 0 0 10px rgba(255,34,68,0.6) !important;
+    }
+    body.theme-red .live-dot {
+      background: #ff2244;
+      box-shadow: 0 0 6px #ff2244;
+    }
+    body.theme-red #ticker-bar {
+      background: var(--ticker-bg) !important;
+      border-top-color: rgba(255,40,70,0.3);
+    }
+    body.theme-red #ticker-label {
+      background: rgba(60,0,15,0.85);
+      border-right-color: rgba(255,40,70,0.35);
+      color: var(--neon-cyan);
+    }
+    body.theme-red #ticker-text { color: var(--ticker-text); }
+    body.theme-red #topbar {
+      border-bottom-color: rgba(255,40,70,0.25);
+    }
+    body.theme-red #school-logo {
+      background: linear-gradient(135deg, var(--neon-blue), #880015);
+      border-color: rgba(255,40,70,0.5);
+      box-shadow: 0 0 15px rgba(255,34,68,0.4);
+    }
+    body.theme-red #clock-display {
+      color: var(--neon-blue);
+      text-shadow: 0 0 20px var(--neon-blue), 0 0 50px rgba(255,34,68,0.3);
+    }
+    body.theme-red #current-day { color: var(--neon-cyan); }
+    body.theme-red .section-header-line {
+      background: linear-gradient(90deg, rgba(255,34,68,0.5), transparent);
+    }
+    body.theme-red .special-mode-title { color: var(--neon-blue); }
+    body.theme-red #current-period-card {
+      border-color: rgba(255,34,68,0.35);
+      background: rgba(45,0,12,0.80);
+    }
+    body.theme-red #period-progress-bar {
+      background: linear-gradient(90deg, var(--neon-blue), var(--neon-orange)) !important;
+      box-shadow: 0 0 10px rgba(255,34,68,0.6) !important;
+    }
+    body.theme-red #bg-grid {
+      background-image:
+        linear-gradient(rgba(200,0,50,0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(200,0,50,0.05) 1px, transparent 1px);
+    }
+    body.theme-red .glass-bright {
+      background: rgba(45,0,12,0.78);
+      border-color: rgba(255,34,68,0.30);
+    }
+    body.theme-red #period-label { color: var(--text-secondary); }
+    body.theme-red #countdown-label { color: var(--text-muted); }
+    body.theme-red .screensaver-dots span { background: var(--neon-blue); }
+    body.theme-red #weather-temp { color: var(--neon-yellow); }
+
+    /* theme-red: notice kartice koristite CSS vars automatski,
+       ali badge boje su hardkodirane — override ovdje */
+    body.theme-red .badge-normal  {
+      background: rgba(255,34,68,0.12);
+      color: var(--neon-blue); /* --neon-blue je ff2244 u red temi */
+      border: 1px solid rgba(255,34,68,0.25);
+    }
+    body.theme-red .section-header-dot {
+      background: var(--neon-blue);
+      box-shadow: 0 0 8px var(--neon-blue);
+    }
+    body.theme-red .live-dot {
+      background: var(--neon-blue);
+      box-shadow: 0 0 6px var(--neon-blue);
+    }
+    body.theme-red .section-header-title { color: var(--neon-blue); }
+    body.theme-red .section-header-line {
+      background: linear-gradient(90deg, rgba(255,34,68,0.5), transparent);
+    }
+    body.theme-red #period-progress-bar {
+      background: linear-gradient(90deg, #ff2244, #ff5500) !important;
+      box-shadow: 0 0 10px rgba(255,34,68,0.6) !important;
+    }
+    body.theme-red #schedule-card { border-color: rgba(255,34,68,0.2); }
+    body.theme-red .schedule-row.is-current {
+      background: rgba(255,34,68,0.10);
+      border: 1px solid rgba(255,34,68,0.22);
+      box-shadow: 0 0 12px rgba(255,34,68,0.12);
+    }
+    body.theme-red .schedule-row.is-current .schedule-num {
+      background: var(--neon-blue);
+      color: var(--bg-deep);
+    }
+    body.theme-red .schedule-row.is-current .schedule-time { color: var(--neon-cyan); }
+    body.theme-red #current-period-card { border-color: rgba(255,34,68,0.3); }
+    body.theme-red #period-progress-bar { box-shadow: 0 0 10px rgba(255,34,68,0.6); }
+    body.theme-red .duty-name-icon { color: var(--neon-green); }
+    body.theme-red #duty-card-title { color: var(--neon-green); }
+    body.theme-red #events-card-title { color: var(--neon-yellow); }
+    body.theme-red .event-display-date { color: var(--neon-cyan); }
+    /* Gold tema isto treba override za notice elemente */
+    body.theme-gold .section-header-dot {
+      background: var(--neon-blue);
+      box-shadow: 0 0 8px var(--neon-blue);
+    }
+    body.theme-gold .live-dot {
+      background: var(--neon-blue);
+      box-shadow: 0 0 6px var(--neon-blue);
+    }
+    body.theme-gold .section-header-title { color: var(--neon-blue); }
+    body.theme-gold .section-header-line {
+      background: linear-gradient(90deg, rgba(255,195,0,0.5), transparent);
+    }
+    body.theme-gold .schedule-row.is-current {
+      background: rgba(255,195,0,0.10);
+      border: 1px solid rgba(255,195,0,0.22);
+    }
+    body.theme-gold .schedule-row.is-current .schedule-num {
+      background: var(--neon-blue);
+      color: var(--bg-deep);
+    }
+    body.theme-gold #current-period-card { border-color: rgba(255,195,0,0.3); }
+
+    /* ============================================================
+       OFFLINE ALERT — Diskretan ugao
+    ============================================================ */
+    #offline-alert {
+      position: fixed;
+      bottom: 60px;
+      right: 16px;
+      z-index: 8000;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(20, 8, 0, 0.92);
+      border: 1px solid rgba(255, 140, 0, 0.50);
+      border-radius: 10px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 20px rgba(255,100,0,0.3), 0 4px 20px rgba(0,0,0,0.5);
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffaa44;
+      animation: alertSlideIn 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+      min-width: 240px;
+      max-width: 320px;
+    }
+
+    #offline-alert.show { display: flex; }
+
+    @keyframes alertSlideIn {
+      from { opacity: 0; transform: translateX(30px) scale(0.9); }
+      to   { opacity: 1; transform: translateX(0) scale(1); }
+    }
+
+    .offline-icon {
+      font-size: 20px;
+      animation: offlinePulse 1.5s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes offlinePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .offline-text { flex: 1; line-height: 1.3; }
+    .offline-label { font-size: 11px; color: rgba(255,160,60,0.7); margin-top: 2px; }
+
+    .offline-reconnect-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #ff8800;
+      box-shadow: 0 0 8px #ff8800;
+      flex-shrink: 0;
+      animation: reconnectSpin 1.5s linear infinite;
+    }
+
+    @keyframes reconnectSpin {
+      0%   { transform: scale(1); opacity: 1; }
+      50%  { transform: scale(1.5); opacity: 0.5; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* FADE TRANSITION za slideshow — 1.8s smooth fade */
+    .slide-image {
+      transition: opacity 1.5s ease-in-out !important;
+    }
+
+    /* ============================================================
+       FULLSCREEN HINT
+    ============================================================ */
+    #fullscreen-hint {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 9990;
+      background: rgba(2, 15, 40, 0.97);
+      border: 2px solid rgba(0, 180, 255, 0.4);
+      border-radius: 16px;
+      padding: 40px 50px;
+      text-align: center;
+      display: none;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 0 60px rgba(0,100,255,0.3), 0 20px 60px rgba(0,0,0,0.7);
+      animation: hintEntrance 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+
+    #fullscreen-hint.show { display: block; }
+
+    @keyframes hintEntrance {
+      from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+      to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+
+    .hint-icon { font-size: 56px; margin-bottom: 16px; animation: floatLogo 3s ease-in-out infinite; }
+    .hint-title { font-size: 22px; font-weight: 800; color: var(--text-primary); margin-bottom: 8px; }
+    .hint-sub { font-size: 14px; color: var(--text-secondary); margin-bottom: 24px; }
+
+    .hint-btn {
+      padding: 14px 28px;
+      background: linear-gradient(135deg, #0077cc, #004499);
+      border: 1px solid rgba(0,180,255,0.4);
+      border-radius: 10px;
+      color: #fff;
+      font-family: 'Exo 2', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(0,120,200,0.4);
+      transition: all 0.2s;
+    }
+
+    .hint-btn:hover { background: linear-gradient(135deg, #0099ff, #0055bb); }
+    /* ============================================================
+       DEŽURNI UČENICI — BOKS
+    ============================================================ */
+    #duty-card {
+      flex-shrink: 0;
+      padding: calc(10px * var(--scale)) calc(12px * var(--scale));
+      overflow: hidden;
+    }
+
+    #duty-card-title {
+      font-size: calc(10px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--neon-green);
+      flex-shrink: 0;
+      padding-bottom: calc(6px * var(--scale));
+      border-bottom: 1px solid rgba(0,255,136,0.15);
+      margin-bottom: calc(8px * var(--scale));
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .duty-name-item {
+      display: flex;
+      align-items: center;
+      gap: calc(6px * var(--scale));
+      padding: calc(5px * var(--scale)) 0;
+      border-bottom: 1px solid rgba(0,180,255,0.05);
+      font-size: calc(12px * var(--scale));
+      color: var(--text-primary);
+    }
+
+    .duty-name-item:last-child { border-bottom: none; }
+    .duty-name-icon { color: var(--neon-green); font-size: calc(12px * var(--scale)); }
+
+    /* ============================================================
+       KALENDAR DOGAĐAJA — BOKS
+    ============================================================ */
+    #events-card {
+      flex-shrink: 0;
+      padding: calc(10px * var(--scale)) calc(12px * var(--scale));
+      overflow: hidden;
+    }
+
+    #events-card-title {
+      font-size: calc(10px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--neon-yellow);
+      padding-bottom: calc(6px * var(--scale));
+      border-bottom: 1px solid rgba(255,230,0,0.15);
+      margin-bottom: calc(8px * var(--scale));
+    }
+
+    .event-display-item {
+      padding: calc(6px * var(--scale)) 0;
+      border-bottom: 1px solid rgba(0,180,255,0.06);
+      cursor: default;
+    }
+
+    .event-display-item:last-child { border-bottom: none; }
+
+    .event-display-type {
+      font-size: calc(9px * var(--scale));
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--neon-yellow);
+      opacity: 0.8;
+    }
+
+    .event-display-title {
+      font-size: calc(12px * var(--scale));
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: calc(1px * var(--scale)) 0;
+    }
+
+    .event-display-date {
+      font-size: calc(10px * var(--scale));
+      color: var(--neon-cyan);
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .event-display-location {
+      font-size: calc(9px * var(--scale));
+      color: var(--text-muted);
+    }
+
+  </style>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Orbitron', 'monospace'],
+            ui: ['Exo 2', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+</head>
+
+<body>
+
+  <!-- PAGE TRANSITION OVERLAY -->
+  <div id="page-transition"></div>
+
+  <!-- ANIMATED BACKGROUND -->
+  <div id="bg-mesh"></div>
+  <div id="bg-grid"></div>
+
+  <!-- MODE BADGE -->
+  <div id="mode-badge">MONITOR MODE</div>
+
+  <!-- ============================================================
+       EMERGENCY ALERT POPUP
+  ============================================================ -->
+  <div id="emergency-overlay" role="alert" aria-live="assertive">
+    <div class="emergency-icon">🚨</div>
+    <div id="emergency-title">HITNO UPOZORENJE</div>
+    <div id="emergency-message">Molimo sačekajte dalja uputstva.</div>
+    <div id="emergency-time"></div>
+  </div>
+
+  <!-- BELL INDICATOR — Zvono animacija -->
+  <div id="bell-indicator">
+    <div class="bell-icon">🔔</div>
+    <div class="bell-text" id="bell-text">KRAJ ČASA</div>
+  </div>
+
+  <!-- ============================================================
+       MAIN APP LAYOUT
+  ============================================================ -->
+  <div id="app">
+
+    <!-- ==================== TOP BAR ==================== -->
+    <div id="topbar">
+
+      <!-- LIJEVO: Logo + Ime škole -->
+      <div id="topbar-left">
+        <div id="school-logo">🏫</div>
+        <div>
+          <div id="school-name">Mješovita srednja škola "Gornji Vakuf"</div>
+          <div id="school-subtitle">Školska Oglasna Ploča · Sistem Informisanja</div>
+        </div>
+      </div>
+
+      <!-- SREDINA: Dan + Datum -->
+      <div id="topbar-center">
+        <div id="current-day">Ponedjeljak</div>
+        <div id="current-date">01. Januar 2025.</div>
+      </div>
+
+      <!-- DESNO: Vremenska prognoza + Sat -->
+      <div id="topbar-right">
+
+        <div id="weather-widget">
+          <div id="weather-main">
+            <div id="weather-icon">🌤️</div>
+            <div id="weather-temp">--°C</div>
+          </div>
+          <div id="weather-details">
+            <span id="weather-humidity">💧 --%</span>
+            <span id="weather-wind">💨 -- km/h</span>
+          </div>
+        </div>
+
+        <div>
+          <div id="clock-display">
+            <span id="clock-hm">00:00</span><span id="clock-seconds">:00</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <div id="main-content">
+
+      <!-- ======= LIJEVA KOLONA ======= -->
+      <div id="left-column">
+
+        <!-- Header obavijesti -->
+        <div class="section-header fade-in-up">
+          <div class="section-header-dot"></div>
+          <div class="section-header-title">Aktivne Obavijesti</div>
+          <div class="live-indicator">
+            <div class="live-dot"></div>
+            <span>UŽIVO</span>
+          </div>
+          <div class="section-header-line"></div>
+        </div>
+
+        <!-- Obavijesti area -->
+        <div id="notices-area" class="glass fade-in-up" style="flex:1;">
+
+          <!-- Slideshow za screensaver -->
+          <div id="slideshow-container">
+            <!-- JS will inject slide-image divs here -->
+          </div>
+
+          <!-- Empty state / Screensaver -->
+          <div id="screensaver">
+            <div class="screensaver-logo" id="screensaver-logo">🏫</div>
+            <div class="screensaver-text">Nema aktivnih obavijesti</div>
+            <div class="screensaver-dots">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <!-- Scroll container za kartice -->
+          <div id="notices-scroll-container">
+            <!-- Notice kartice se ubacuju ovdje dinamički -->
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- ======= DESNA KOLONA ======= -->
+      <div id="right-column">
+
+        <!-- Trenutni čas / Odmor — Countdown -->
+        <div id="current-period-card" class="glass-bright box-glow-blue fade-in-up">
+
+          <div id="special-mode-overlay">
+            <div class="special-mode-icon" id="special-icon">🌙</div>
+            <div class="special-mode-title glow-blue" id="special-title">Vikend Režim</div>
+            <div class="special-mode-subtitle" id="special-subtitle">Škola ne radi. Vidimo se u ponedjeljak!</div>
+          </div>
+
+          <div id="period-live">
+            <div id="period-label">TRENUTNO</div>
+            <div id="period-name">Učitavanje...</div>
+            <div id="period-time-range">--:-- – --:--</div>
+            <div id="countdown-display" class="glow-blue">00:00</div>
+            <div id="countdown-label">DO KRAJA</div>
+            <div id="period-progress-wrap">
+              <div id="period-progress-bar" style="width: 0%"></div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Raspored časova -->
+        <div id="schedule-card" class="glass fade-in-up">
+          <div id="schedule-title">📅 Raspored · Prva Smjena</div>
+          <div id="schedule-list">
+            <!-- Raspored se renderuje ovdje -->
+          </div>
+        </div>
+
+        <!-- Dežurni učenici -->
+        <div id="duty-card" class="glass fade-in-up" style="display:none;">
+          <div id="duty-card-title">
+            <span>🧹</span> Današnji Dežurni Učenici
+          </div>
+          <div id="duty-display-list">
+            <!-- JS učitava ovdje -->
+          </div>
+        </div>
+
+        <!-- Kalendar nadolazećih događaja -->
+        <div id="events-card" class="glass fade-in-up" style="display:none;">
+          <div id="events-card-title">📅 Nadolazeći Događaji</div>
+          <div id="events-display-list">
+            <!-- JS učitava ovdje -->
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- ==================== TICKER BAR ==================== -->
+    <div id="ticker-bar">
+      <div id="ticker-label">ℹ️ INFO</div>
+      <div id="ticker-track">
+        <div id="ticker-text">
+          Dobrodošli u školski informacioni sistem · Poštujte kućni red · Učite marljivo · Sretno!
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end #app -->
+
+  <!-- OFFLINE ALERT -->
+  <div id="offline-alert">
+    <div class="offline-icon">⚠️</div>
+    <div class="offline-text">
+      <div>Nema internet konekcije</div>
+      <div class="offline-label" id="offline-reconnect-label">Pokušavam ponovo povezati...</div>
+    </div>
+    <div class="offline-reconnect-dot"></div>
+  </div>
+
+  <!-- FULLSCREEN HINT -->
+  <div id="fullscreen-hint">
+    <div class="hint-icon">⛶</div>
+    <div class="hint-title">Fullscreen Mode</div>
+    <div class="hint-sub">Plazma displej radi optimalno u fullscreen modu.</div>
+    <button class="hint-btn" onclick="requestFullscreen()">↗ Uđi u Fullscreen</button>
+  </div>
+
+  <!-- ============================================================
+       JAVASCRIPT — SVI SISTEMI
+  ============================================================ -->
+  <script>
+  "use strict";
+
+  // ==============================================================
+  // 0. FIREBASE KONFIGURACIJA
+  // ==============================================================
+  const FIREBASE_CONFIG = {
+    apiKey:            "AIzaSyCvFwRLc00LL4GGQqU4Yj9yKm3F9RGjuDI",
+    authDomain:        "skola-plazma-pro-93b4e.firebaseapp.com",
+    projectId:         "skola-plazma-pro-93b4e",
+    storageBucket:     "skola-plazma-pro-93b4e.firebasestorage.app",
+    messagingSenderId: "498365934830",
+    appId:             "1:498365934830:web:6461cd0bb884236070d7ff"
+  };
+
+  // Naziv kolekcije obavijesti (mora biti isti kao u admin panelu)
+  // Admin panel koristi: 'notices' — index.html sluša istu kolekciju
+  const NOTICES_COLLECTION = 'notices';
+
+  // ==============================================================
+  // 1. KIOSK MODE — Spriječi sve interakcije
+  // ==============================================================
+  (function initKioskMode() {
+    // Desni klik
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    // Selekcija teksta
+    document.addEventListener('selectstart', e => e.preventDefault());
+    // F5, Ctrl+R, Ctrl+U, Ctrl+S, Ctrl+A, F12 itd.
+    document.addEventListener('keydown', function(e) {
+      const blocked = [
+        e.key === 'F5',
+        e.key === 'F12',
+        (e.ctrlKey && ['r', 'u', 's', 'a', 'p', 'f'].includes(e.key.toLowerCase())),
+        (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase())),
+        e.key === 'F11',
+      ];
+      if (blocked.some(Boolean)) e.preventDefault();
+    });
+    // Touch events (mobile kiosk)
+    document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('gesturechange', e => e.preventDefault());
+  })();
+
+  // ==============================================================
+  // 2. AUTO DETECT SCREEN SIZE — PLASMA / MONITOR MODE
+  // ==============================================================
+  (function initDisplayMode() {
+    const PLASMA_THRESHOLD = 1920;
+    const body = document.body;
+    const badge = document.getElementById('mode-badge');
+
+    function applyMode() {
+      const w = window.screen.width || window.innerWidth;
+      if (w >= PLASMA_THRESHOLD) {
+        body.classList.add('plasma-mode');
+        badge.textContent = 'PLAZMA MODE · ' + w + 'px';
+        badge.style.color = '#00b4ff';
+        badge.style.borderColor = 'rgba(0,180,255,0.4)';
+        document.documentElement.style.setProperty('--scale', '1.35');
+        console.log('[DisplayMode] PLASMA MODE aktiviran — širina:', w + 'px');
+      } else {
+        body.classList.remove('plasma-mode');
+        badge.textContent = 'MONITOR MODE · ' + w + 'px';
+        document.documentElement.style.setProperty('--scale', '1');
+        console.log('[DisplayMode] MONITOR MODE aktiviran — širina:', w + 'px');
+      }
+    }
+
+    applyMode();
+    window.addEventListener('resize', applyMode);
+  })();
+
+  // ==============================================================
+  // 3. SAT, DATUM, DAN — Auto sync + NTP-like korekcija
+  // ==============================================================
+  const DAYS_BS = ['Nedjelja', 'Ponedjeljak', 'Utorak', 'Srijeda', 'Četvrtak', 'Petak', 'Subota'];
+  const MONTHS_BS = ['Januar', 'Februar', 'Mart', 'April', 'Maj', 'Juni', 'Juli', 'Avgust', 'Septembar', 'Oktobar', 'Novembar', 'Decembar'];
+
+  const TZ = 'Europe/Sarajevo'; // Gornji Vakuf-Uskoplje timezone
+
+  let _clockOffset = 0; // potencijalna korekcija u ms
+
+  function getNow() {
+    return new Date(Date.now() + _clockOffset);
+  }
+
+  // Vrati lokalne dijelove datuma/vremena u Sarajevo zoni
+  function getSarajevoTime() {
+    const now = getNow();
+    // Koristimo Intl za precizan timezone — Europe/Sarajevo pokriva i Gornji Vakuf-Uskoplje (UTC+1/UTC+2)
+    // Koristimo 'numeric' za weekday da dobijemo broj dana (0=Sun...6=Sat nije dostupno direktno)
+    // Koristimo zasebni formatter za svaki dio da izbjegnemo parsing probleme
+    const tzOpts = { timeZone: TZ };
+
+    const h    = parseInt(new Intl.DateTimeFormat('en-GB', { ...tzOpts, hour: '2-digit',   hour12: false }).format(now));
+    const m    = parseInt(new Intl.DateTimeFormat('en-GB', { ...tzOpts, minute: '2-digit'               }).format(now));
+    const s    = parseInt(new Intl.DateTimeFormat('en-GB', { ...tzOpts, second: '2-digit'               }).format(now));
+    const day  = parseInt(new Intl.DateTimeFormat('en-GB', { ...tzOpts, day: 'numeric'                  }).format(now));
+    const month= parseInt(new Intl.DateTimeFormat('en-GB', { ...tzOpts, month: 'numeric'                }).format(now)) - 1;
+    const year = parseInt(new Intl.DateTimeFormat('en-GB', { ...tzOpts, year: 'numeric'                 }).format(now));
+    // Weekday kao broj: 0=Nedjelja,1=Ponedjeljak,...,6=Subota
+    // Koristimo 'long' engleski naziv — pouzdanije od numeričkog
+    const wdName = new Intl.DateTimeFormat('en-US', { ...tzOpts, weekday: 'long' }).format(now);
+
+    return { h, m, s, day, month, year, weekday: wdName };
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function updateClock() {
+    const t = getSarajevoTime();
+
+    document.getElementById('clock-hm').textContent = pad(t.h) + ':' + pad(t.m);
+    document.getElementById('clock-seconds').textContent = ':' + pad(t.s);
+
+    // Mapiranje engelskog naziva dana u bosanski
+    const dayEnToBs = {
+      'Monday':'Ponedjeljak','Tuesday':'Utorak','Wednesday':'Srijeda',
+      'Thursday':'Četvrtak','Friday':'Petak','Saturday':'Subota','Sunday':'Nedjelja',
+    };
+    const dayName = dayEnToBs[t.weekday] || t.weekday;
+    const month   = MONTHS_BS[t.month];
+
+    document.getElementById('current-day').textContent  = dayName;
+    document.getElementById('current-date').textContent = pad(t.day) + '. ' + month + ' ' + t.year + '.';
+  }
+
+  // NTP-like sync — svaki sat provjerimo server time (ako Firebase dostupan)
+  async function syncClockWithServer() {
+    try {
+      // Koristimo Firebase server timestamp da korigujemo offset
+      if (window._db) {
+        const before = Date.now();
+        const doc = await window._db.collection('_system').doc('time').get();
+        const after = Date.now();
+        if (doc.exists && doc.data().serverTime) {
+          const serverMs = doc.data().serverTime.toMillis();
+          const roundtrip = after - before;
+          _clockOffset = serverMs + (roundtrip / 2) - after;
+          console.log('[Clock] Server sync offset:', Math.round(_clockOffset), 'ms');
+        }
+      }
+    } catch (e) {
+      console.warn('[Clock] Server sync nije uspio:', e.message);
+    }
+  }
+
+  setInterval(updateClock, 1000);
+  updateClock();
+  setInterval(syncClockWithServer, 60 * 60 * 1000); // svaki sat
+
+  // ==============================================================
+  // 4. VREMENSKA PROGNOZA — Open-Meteo API
+  // ==============================================================
+  // Koordinate — Gornji Vakuf-Uskoplje, BiH (precizne koordinate centra grada)
+  const WEATHER_LAT  = 43.9365;
+  const WEATHER_LON  = 17.5997;
+  const WEATHER_INTERVAL_MIN = 30; // Osvježavanje svakih 30 min
+
+  const WEATHER_CODES = {
+    0:  { icon: '☀️',  desc: 'Vedro' },
+    1:  { icon: '🌤️', desc: 'Uglavnom vedro' },
+    2:  { icon: '⛅',  desc: 'Djelimično oblačno' },
+    3:  { icon: '☁️',  desc: 'Oblačno' },
+    45: { icon: '🌫️', desc: 'Magla' },
+    48: { icon: '🌫️', desc: 'Inja magla' },
+    51: { icon: '🌦️', desc: 'Laka kiša' },
+    53: { icon: '🌧️', desc: 'Umjerena kiša' },
+    55: { icon: '🌧️', desc: 'Jaka kiša' },
+    61: { icon: '🌦️', desc: 'Pljusak' },
+    63: { icon: '🌧️', desc: 'Jaki pljusak' },
+    71: { icon: '🌨️', desc: 'Snijeg' },
+    73: { icon: '❄️',  desc: 'Umjeren snijeg' },
+    75: { icon: '🌨️', desc: 'Jak snijeg' },
+    80: { icon: '⛈️', desc: 'Pljusak' },
+    85: { icon: '🌨️', desc: 'Snježni pljusak' },
+    95: { icon: '⛈️', desc: 'Grmljavina' },
+    96: { icon: '⛈️', desc: 'Grmljavina s gradom' },
+    99: { icon: '⛈️', desc: 'Jak grad' },
+  };
+
+  function getWeatherIcon(code) {
+    return (WEATHER_CODES[code] || { icon: '🌡️' }).icon;
+  }
+
+  async function fetchWeather() {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LON}`
+      + `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,apparent_temperature`
+      + `&wind_speed_unit=kmh&timezone=Europe%2FSarajevo&forecast_days=1`;
+    try {
+      const res  = await fetch(url);
+      const data = await res.json();
+      const cur  = data.current;
+
+      const temp     = Math.round(cur.temperature_2m);
+      const humidity = cur.relative_humidity_2m;
+      const wind     = Math.round(cur.wind_speed_10m);
+      const code     = cur.weather_code;
+      const icon     = getWeatherIcon(code);
+
+      document.getElementById('weather-icon').textContent    = icon;
+      document.getElementById('weather-temp').textContent    = temp + '°C';
+      document.getElementById('weather-humidity').textContent = '💧 ' + humidity + '%';
+      document.getElementById('weather-wind').textContent    = '💨 ' + wind + ' km/h';
+
+      console.log('[Weather] Temperatura:', temp, '°C | Vlažnost:', humidity, '% | Vjetar:', wind, 'km/h');
+    } catch(e) {
+      console.warn('[Weather] Greška pri dohvatanju podataka:', e.message);
+      document.getElementById('weather-temp').textContent = 'N/A';
+    }
+  }
+
+  fetchWeather();
+  setInterval(fetchWeather, WEATHER_INTERVAL_MIN * 60 * 1000);
+
+  // ==============================================================
+  // 5. RASPORED ČASOVA — Definicija prve smjene
+  // ==============================================================
+  // Format: { id, type: 'period'|'break', name, start: 'HH:MM', end: 'HH:MM' }
+  const SCHEDULE_FIRST_SHIFT = [
+    { id: 1,  type: 'period', name: '1. Čas',         start: '08:00', end: '08:45' },
+    { id: 'b1', type: 'break',  name: 'Odmor',          start: '08:45', end: '08:50' },
+    { id: 2,  type: 'period', name: '2. Čas',         start: '08:50', end: '09:35' },
+    { id: 'b2', type: 'break',  name: 'Odmor',          start: '09:35', end: '09:40' },
+    { id: 3,  type: 'period', name: '3. Čas',         start: '09:40', end: '10:25' },
+    { id: 'b3', type: 'break',  name: 'Veliki Odmor',   start: '10:25', end: '10:40' }, // 15 min
+    { id: 4,  type: 'period', name: '4. Čas',         start: '10:40', end: '11:25' },
+    { id: 'b4', type: 'break',  name: 'Odmor',          start: '11:25', end: '11:30' },
+    { id: 5,  type: 'period', name: '5. Čas',         start: '11:30', end: '12:15' },
+    { id: 'b5', type: 'break',  name: 'Odmor',          start: '12:15', end: '12:20' },
+    { id: 6,  type: 'period', name: '6. Čas',         start: '12:20', end: '13:05' },
+    { id: 'b6', type: 'break',  name: 'Odmor',          start: '13:05', end: '13:15' },
+    { id: 7,  type: 'period', name: '7. Čas',         start: '13:15', end: '14:00' },
+  ];
+
+  // Možete dodati drugu smjenu ovdje (ili učitati iz Firebase)
+  let activeSchedule = SCHEDULE_FIRST_SHIFT;
+  let secondShift    = null; // Popunjava se iz Firebase ako postoji
+
+  // Pretvori "HH:MM" u minute od ponoći
+  function timeToMinutes(t) {
+    const [h, m] = t.split(':').map(Number);
+    return h * 60 + m;
+  }
+
+  // Pretvori "HH:MM" u sekunde od ponoći
+  function timeToSeconds(t) {
+    return timeToMinutes(t) * 60;
+  }
+
+  // Parsiraj raspored — dodaj sekunde
+  function parseSchedule(schedule) {
+    return schedule.map(item => ({
+      ...item,
+      startSec: timeToSeconds(item.start),
+      endSec:   timeToSeconds(item.end),
+    }));
+  }
+
+  let parsedSchedule = parseSchedule(activeSchedule);
+
+  // ==============================================================
+  // 6. PRAZNICI — Lista za tekuću godinu
+  // ==============================================================
+  const HOLIDAYS = [
+    // Format: 'MM-DD'
+    '01-01', // Nova godina
+    '01-02', // Nova godina (2. dan)
+    '01-14', // Pravoslavna Nova godina
+    '02-01', // Dan nezavisnosti BiH
+    '03-01', // Dan nezavisnosti BiH
+    '04-01', // April Fools (nije praznik, ali primjer)
+    '05-01', // Međunarodni dan rada
+    '05-02', // Međunarodni dan rada
+    '11-25', // Dan državnosti BiH
+    '12-25', // Božić (katolički)
+    '12-26', // Božić (2. dan)
+    // Dodajte vjerske praznike (Bajram, Uskrs itd.) ručno ili iz baze
+  ];
+
+  function isHoliday(date) {
+    // Koristimo Sarajevo timezone za datum (izbjegavamo lokalni offset)
+    const mm = pad(parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, month: 'numeric' }).format(date)));
+    const dd = pad(parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric'   }).format(date)));
+    return HOLIDAYS.includes(mm + '-' + dd);
+  }
+
+  function isWeekend(date) {
+    // Koristimo Sarajevo timezone za dan u sedmici (izbjegavamo lokalni offset)
+    const wdName = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long' }).format(date);
+    return wdName === 'Sunday' || wdName === 'Saturday';
+  }
+
+  // ==============================================================
+  // 7. COUNTDOWN SISTEM — Praćenje trenutnog časa/odmora
+  // ==============================================================
+
+  let _lastPeriodId = null;
+
+  function updateScheduleDisplay() {
+    const t     = getSarajevoTime();
+    const nowH  = t.h;
+    const nowM  = t.m;
+    const nowS  = t.s;
+    const nowSec = nowH * 3600 + nowM * 60 + nowS;
+
+    // Reconstruct Date-like object for isWeekend/isHoliday
+    const now = getNow(); // still use for isWeekend/isHoliday (they compare getDay/getDate locally — fix inline)
+    const nowDate = new Date(t.year, t.month, t.day);
+
+    const periodEl    = document.getElementById('period-live');
+    const specialEl   = document.getElementById('special-mode-overlay');
+    const periodName  = document.getElementById('period-name');
+    const periodRange = document.getElementById('period-time-range');
+    const countdownEl = document.getElementById('countdown-display');
+    const countLabel  = document.getElementById('countdown-label');
+    const progressBar = document.getElementById('period-progress-bar');
+
+    // Provjera vikenda / praznika
+    if (isWeekend(nowDate) || isHoliday(nowDate)) {
+      periodEl.style.display  = 'none';
+      specialEl.classList.add('active');
+
+      if (isHoliday(nowDate)) {
+        document.getElementById('special-icon').textContent    = '🎉';
+        document.getElementById('special-title').textContent   = 'Praznični Režim';
+        document.getElementById('special-subtitle').textContent = 'Danas je neradni dan. Sretni praznici!';
+      } else {
+        const isSubota = nowDate.getDay() === 6;
+        document.getElementById('special-icon').textContent    = isSubota ? '🌟' : '🌙';
+        document.getElementById('special-title').textContent   = 'Vikend Režim';
+        document.getElementById('special-subtitle').textContent = 'Škola ne radi. Vidimo se u ponedjeljak!';
+      }
+      renderScheduleList(parsedSchedule, null);
+      return;
+    }
+
+    // Radno doba — pronađi trenutni period
+    specialEl.classList.remove('active');
+    periodEl.style.display = '';
+
+    let currentItem = null;
+    let nextItem    = null;
+
+    // Provjeri da li smo u nekom periodu
+    for (let i = 0; i < parsedSchedule.length; i++) {
+      const item = parsedSchedule[i];
+      if (nowSec >= item.startSec && nowSec < item.endSec) {
+        currentItem = item;
+        nextItem    = parsedSchedule[i + 1] || null;
+        break;
+      }
+    }
+
+    // Ako nismo u ni jednom periodu
+    if (!currentItem) {
+      const firstStart = parsedSchedule[0].startSec;
+      const lastEnd    = parsedSchedule[parsedSchedule.length - 1].endSec;
+
+      if (nowSec < firstStart) {
+        // Škola još nije počela
+        const remaining = firstStart - nowSec;
+        periodName.textContent  = 'Škola počinje za:';
+        periodRange.textContent = parsedSchedule[0].start + ' → ' + parsedSchedule[0].end;
+        countdownEl.textContent = formatCountdown(remaining);
+        countdownEl.className   = 'glow-green';
+        countLabel.textContent  = 'DO POČETKA ŠKOLE';
+        progressBar.style.width = '0%';
+        progressBar.style.background = 'linear-gradient(90deg, var(--neon-green), var(--neon-cyan))';
+      } else if (nowSec >= lastEnd) {
+        // Škola završena
+        periodName.textContent  = 'Nastava završena';
+        periodRange.textContent = 'Do sutra!';
+        countdownEl.textContent = '✓';
+        countdownEl.className   = 'glow-green';
+        countLabel.textContent  = 'VIDIMO SE SUTRA';
+        progressBar.style.width = '100%';
+      } else {
+        // Pauza između perioda (ne treba biti jer su u rasporedu, ali kao fallback)
+        periodName.textContent  = 'Slobodno vrijeme';
+        periodRange.textContent = '';
+        countdownEl.textContent = '--:--';
+        countdownEl.className   = 'glow-blue';
+        countLabel.textContent  = '';
+        progressBar.style.width = '50%';
+      }
+
+      renderScheduleList(parsedSchedule, null);
+      return;
+    }
+
+    // Imamo aktivan period
+    const remaining  = currentItem.endSec - nowSec;
+    const totalDur   = currentItem.endSec - currentItem.startSec;
+    const elapsed    = totalDur - remaining;
+    const progress   = Math.min(100, (elapsed / totalDur) * 100);
+
+    periodName.textContent  = currentItem.name;
+    periodRange.textContent = currentItem.start + ' → ' + currentItem.end;
+    countdownEl.textContent = formatCountdown(remaining);
+    countLabel.textContent  = 'DO KRAJA ' + (currentItem.type === 'break' ? 'ODMORA' : 'ČASA');
+
+    // Boja countdowna
+    if (remaining <= 60) {
+      countdownEl.className = 'glow-red';
+      progressBar.style.background = 'linear-gradient(90deg, var(--neon-red), var(--neon-orange))';
+    } else if (remaining <= 180) {
+      countdownEl.className = 'glow-yellow';
+      progressBar.style.background = 'linear-gradient(90deg, var(--neon-yellow), var(--neon-orange))';
+    } else if (currentItem.type === 'break') {
+      countdownEl.className = 'glow-green';
+      progressBar.style.background = 'linear-gradient(90deg, var(--neon-green), var(--neon-cyan))';
+    } else {
+      countdownEl.className = 'glow-blue';
+      progressBar.style.background = 'linear-gradient(90deg, var(--neon-blue), var(--neon-cyan))';
+    }
+
+    progressBar.style.width = progress + '%';
+
+    // Period label
+    document.getElementById('period-label').textContent =
+      currentItem.type === 'break' ? 'NA ODMORU' : 'TRENUTNI ČAS';
+
+    renderScheduleList(parsedSchedule, currentItem.id);
+  }
+
+  // ==============================================================
+  // 8b. FORMAT COUNTDOWN + RENDER RASPORED LISTE
+  // ==============================================================
+  function formatCountdown(totalSec) {
+    if (totalSec <= 0) return '00:00';
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    if (h > 0) return h + ':' + pad(m) + ':' + pad(s);
+    return pad(m) + ':' + pad(s);
+  }
+  function renderScheduleList(schedule, currentId) {
+    const list = document.getElementById('schedule-list');
+    const t    = getSarajevoTime();
+    const nowSec = t.h * 3600 + t.m * 60 + t.s;
+
+    list.innerHTML = '';
+
+    schedule.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'schedule-row';
+
+      if (item.type === 'break') row.classList.add('is-break');
+      if (item.id === currentId)  row.classList.add('is-current');
+      if (item.endSec < nowSec && item.id !== currentId) row.classList.add('is-past');
+
+      // Broj / ikona
+      const numEl = document.createElement('div');
+      numEl.className = 'schedule-num';
+      if (item.type === 'break') {
+        numEl.textContent = '—';
+        numEl.style.background = 'rgba(0,80,120,0.2)';
+      } else {
+        numEl.textContent = typeof item.id === 'number' ? item.id : '•';
+      }
+
+      // Naziv
+      const nameEl = document.createElement('div');
+      nameEl.className = 'schedule-period-name';
+      nameEl.textContent = item.name;
+
+      // Vrijeme
+      const timeEl = document.createElement('div');
+      timeEl.className = 'schedule-time';
+      timeEl.textContent = item.start + ' – ' + item.end;
+
+      row.appendChild(numEl);
+      row.appendChild(nameEl);
+      row.appendChild(timeEl);
+      list.appendChild(row);
+    });
+  }
+
+  // Pokrni prvu iteraciju
+  renderScheduleList(parsedSchedule, null);
+
+  // ==============================================================
+  // BELL SYSTEM — Sistem zvona za početak/kraj časa i odmora
+  // ==============================================================
+  // Zvučni fajl učitan iz Firebase (ili default Web Audio)
+  let _bellAudioBuffer = null;
+  let _bellAudioCtx    = null;
+  let _bellTriggered   = new Set(); // Sprečava dvostruko zvono
+  let _bellVolume      = 1.0;
+
+  // Inicijalizuj Web Audio Context
+  function getBellAudioCtx() {
+    if (!_bellAudioCtx) {
+      try {
+        _bellAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch(e) {
+        console.warn('[Bell] AudioContext nije dostupan:', e);
+      }
+    }
+    return _bellAudioCtx;
+  }
+
+  // Generiši zvuk zvona koristeći Web Audio API (fallback ako nema upload)
+  function playBellWebAudio(label) {
+    const ctx = getBellAudioCtx();
+    if (!ctx) return;
+
+    // Ako je suspended (browser policy), pokušaj resume
+    if (ctx.state === 'suspended') ctx.resume();
+
+    // Simuliraj zvuk školskog zvona — tri tona
+    const playTone = (freq, startTime, duration, gain) => {
+      const osc     = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+      osc.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      osc.frequency.setValueAtTime(freq, startTime);
+      osc.type = 'sine';
+      gainNode.gain.setValueAtTime(0, startTime);
+      gainNode.gain.linearRampToValueAtTime(gain * _bellVolume, startTime + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+      osc.start(startTime);
+      osc.stop(startTime + duration + 0.05);
+    };
+
+    const now = ctx.currentTime;
+    // Zvono 1 — visoki ton
+    playTone(880, now,        0.8,  0.7);
+    playTone(660, now + 0.02, 0.8,  0.4);
+    // Zvono 2 — srednji ton
+    playTone(880, now + 1.0,  0.8,  0.7);
+    playTone(660, now + 1.02, 0.8,  0.4);
+    // Zvono 3 — završni ton
+    playTone(880, now + 2.0,  1.2,  0.7);
+    playTone(660, now + 2.02, 1.2,  0.4);
+    playTone(550, now + 2.05, 1.2,  0.3);
+
+    console.log('[Bell] Web Audio zvono:', label);
+  }
+
+  // Pusti učitani audio fajl
+  function playBellAudioFile(label) {
+    if (!_bellAudioBuffer || !_bellAudioCtx) {
+      playBellWebAudio(label);
+      return;
+    }
+    if (_bellAudioCtx.state === 'suspended') _bellAudioCtx.resume();
+    const source = _bellAudioCtx.createBufferSource();
+    const gainNode = _bellAudioCtx.createGain();
+    source.buffer = _bellAudioBuffer;
+    source.connect(gainNode);
+    gainNode.connect(_bellAudioCtx.destination);
+    gainNode.gain.value = _bellVolume;
+    source.start(0);
+    console.log('[Bell] Audio file zvono:', label);
+  }
+
+  // Prikaži vizualni indikator na ekranu
+  function showBellIndicator(text, durationMs) {
+    const el = document.getElementById('bell-indicator');
+    const textEl = document.getElementById('bell-text');
+    if (!el) return;
+    textEl.textContent = text;
+    el.classList.remove('hiding');
+    el.classList.add('active');
+    setTimeout(() => {
+      el.classList.add('hiding');
+      setTimeout(() => el.classList.remove('active', 'hiding'), 400);
+    }, durationMs - 400);
+  }
+
+  // Pusti zvono i prikaži indikator
+  function ringBell(label, displayText) {
+    if (_bellAudioBuffer) {
+      playBellAudioFile(label);
+    } else {
+      playBellWebAudio(label);
+    }
+    showBellIndicator(displayText, 4500);
+    // Dodaj zvono ikonu u oglasnicu na kratko
+    const noticesCont = document.getElementById('notices-scroll-container');
+    const bell = document.createElement('div');
+    bell.style.cssText = `
+      position:fixed; bottom:60px; left:50%; transform:translateX(-50%);
+      background:rgba(0,40,100,0.92); border:1px solid rgba(0,180,255,0.5);
+      border-radius:12px; padding:12px 28px; font-size:16px; font-weight:700;
+      color:#00d4ff; z-index:8000; text-align:center;
+      animation:slideInLeft 0.4s ease;
+      box-shadow:0 0 30px rgba(0,150,255,0.3);
+    `;
+    bell.innerHTML = `🔔 ${displayText}`;
+    document.body.appendChild(bell);
+    setTimeout(() => {
+      bell.style.transition = 'opacity 0.5s';
+      bell.style.opacity = '0';
+      setTimeout(() => bell.remove(), 500);
+    }, 4000);
+  }
+
+  // Provjeri da li treba zazvoniti zvono (poziva se svake sekunde)
+  function checkBellEvents(nowSec) {
+    if (!parsedSchedule || parsedSchedule.length === 0) return;
+
+    // Generišemo ključ koji je jedinstven za svaki minut (ne svaku sekundu)
+    const nowMin = Math.floor(nowSec / 60);
+
+    parsedSchedule.forEach((item, idx) => {
+      const startMin = Math.floor(item.startSec / 60);
+      const endMin   = Math.floor(item.endSec / 60);
+
+      // Zvono za POČETAK časa (samo za 'period', ne za odmor)
+      if (item.type === 'period') {
+        const startKey = `start-${item.id}-${startMin}`;
+        if (nowMin === startMin && Math.abs(nowSec - item.startSec) < 30 && !_bellTriggered.has(startKey)) {
+          _bellTriggered.add(startKey);
+          const num = typeof item.id === 'number' ? item.id + '.' : '';
+          ringBell('period-start', `POČETAK ${num} ČASA`);
+          console.log('[Bell] ▶️ Početak časa:', item.name);
+        }
+      }
+
+      // Zvono za KRAJ časa / POČETAK odmora
+      // PAŽNJA: kraj časa i početak odmora su ISTI trenutak — zvoni SAMO JEDANPUT
+      // Koristimo endKey koji je vezan za kraj časa, ne za početak odmora
+      if (item.type === 'period') {
+        const endKey = `end-period-${item.id}-${endMin}`;
+        if (nowMin === endMin && Math.abs(nowSec - item.endSec) < 30 && !_bellTriggered.has(endKey)) {
+          _bellTriggered.add(endKey);
+          // Provjeri koji odmor slijedi
+          const nextItem = parsedSchedule[idx + 1];
+          let bellText;
+          if (nextItem && nextItem.type === 'break') {
+            if (nextItem.name.toLowerCase().includes('veliki')) {
+              bellText = 'KRAJ ČASA · VELIKI ODMOR';
+            } else {
+              bellText = 'KRAJ ČASA · MALI ODMOR';
+            }
+          } else {
+            bellText = 'KRAJ ČASA';
+          }
+          ringBell('period-end', bellText);
+          console.log('[Bell] ⏹️ Kraj časa:', item.name, '→', bellText);
+        }
+      }
+
+      // Zvono za POČETAK odmora — NE ZVONIMO (jer smo već zazvonili za kraj časa)
+      // Zvono za KRAJ odmora / POČETAK časa — obrađuje se kroz 'period' startKey gore
+    });
+
+    // Čisti stare triggere (starije od 2 minute, sprečava akumulaciju)
+    const cutoff = nowMin - 2;
+    for (const key of _bellTriggered) {
+      const parts = key.split('-');
+      const min = parseInt(parts[parts.length - 1]);
+      if (!isNaN(min) && min < cutoff) _bellTriggered.delete(key);
+    }
+  }
+
+  // Učitaj prilagođeni zvuk zvona iz Firebase (ako postoji)
+  async function loadCustomBellSound() {
+    if (!db) return;
+    try {
+      const doc = await db.collection('settings').doc('bell').get();
+      if (doc.exists && doc.data().soundUrl) {
+        const url = doc.data().soundUrl;
+        const ctx = getBellAudioCtx();
+        if (!ctx) return;
+        const resp = await fetch(url);
+        const arrayBuf = await resp.arrayBuffer();
+        _bellAudioBuffer = await ctx.decodeAudioData(arrayBuf);
+        if (doc.data().volume !== undefined) _bellVolume = doc.data().volume;
+        console.log('[Bell] Prilagođeni zvuk učitan iz Firebase:', url);
+      } else {
+        console.log('[Bell] Nema prilagođenog zvuka — koristim Web Audio sintetu');
+      }
+    } catch(e) {
+      console.warn('[Bell] Greška učitavanja zvuka:', e.message);
+    }
+  }
+
+  // Listener za promjene zvona u realnom vremenu
+  function listenToBellSettings() {
+    if (!db) return;
+    db.collection('settings').doc('bell').onSnapshot(async doc => {
+      if (!doc.exists) return;
+      const data = doc.data();
+      if (data.volume !== undefined) _bellVolume = data.volume;
+      if (data.soundUrl) {
+        try {
+          const ctx = getBellAudioCtx();
+          if (!ctx) return;
+          const resp = await fetch(data.soundUrl);
+          const arrayBuf = await resp.arrayBuffer();
+          _bellAudioBuffer = await ctx.decodeAudioData(arrayBuf);
+          console.log('[Bell] Zvuk ažuriran u realnom vremenu');
+        } catch(e) {
+          console.warn('[Bell] Greška ažuriranja zvuka:', e.message);
+        }
+      } else if (data.soundUrl === '') {
+        // Admin je uklonio prilagođeni zvuk
+        _bellAudioBuffer = null;
+        console.log('[Bell] Prilagođeni zvuk uklonjen — vraćam na Web Audio');
+      }
+    }, e => console.warn('[Bell] Listener greška:', e));
+  }
+
+  // Aktiviraj AudioContext na prvu korisničku interakciju (browser policy)
+  (function setupAudioContextResume() {
+    const resume = () => {
+      if (_bellAudioCtx && _bellAudioCtx.state === 'suspended') _bellAudioCtx.resume();
+      // Inicijalizuj kontekst na prvu interakciju
+      if (!_bellAudioCtx) getBellAudioCtx();
+    };
+    ['click', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, resume, { once: false }));
+    // Na fullscreen interakciju
+    document.addEventListener('fullscreenchange', resume);
+  })();
+  let db = null;
+
+  function initFirebase() {
+    try {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.firestore();
+      window._db = db;
+      window.db = db;  // Alias za offline detection reconnect
+      console.log('[Firebase] Konekcija uspješna');
+
+      // Pokrni sve listeners
+      listenToNotices();
+      listenToTicker();
+      listenToEmergency();
+      loadSecondShift();
+      listenToSchoolSettings();
+      listenToSkolskePostavke();
+      loadHolidaysFromFirebase();
+      loadTodayDutyStudents();
+      listenToEvents();
+      listenToSlideshowSettings();
+      listenToSlideshowCollection();
+      syncClockWithServer();
+      loadCustomBellSound();
+      listenToBellSettings();
+
+    } catch(e) {
+      console.error('[Firebase] Greška pri inicijalizaciji:', e);
+      showFirebaseError();
+    }
+  }
+
+  function showFirebaseError() {
+    const noticeCont = document.getElementById('notices-scroll-container');
+    noticeCont.innerHTML = `
+      <div class="glass" style="padding:20px; text-align:center; color:var(--neon-yellow);">
+        <div style="font-size:2em; margin-bottom:8px;">⚠️</div>
+        <div style="font-weight:700;">Greška pri učitavanju obavijesti</div>
+        <div style="font-size:0.8em; color:var(--text-muted); margin-top:8px; line-height:1.6;">
+          Provjeri:<br/>
+          1. Firebase Firestore Rules (allow read, write: if true)<br/>
+          2. Firestore Indexes (active ASC + createdAt DESC)<br/>
+          3. Internet konekciju<br/>
+          4. F12 konzolu za detalje greške
+        </div>
+      </div>`;
+    showScreensaver(false);
+  }
+
+  // ==============================================================
+  // 10. LISTENER — OBAVIJESTI (onSnapshot)
+  // ==============================================================
+  let slideshowImages = [];
+  let slideshowTimer  = null;
+  let slideshowIndex  = 0;
+
+  function listenToNotices() {
+    // ============================================================
+    // KRITIČNO: Firebase composite index mora biti kreiran!
+    // Ako ne radi, sistem automatski koristi fallback query.
+    // ============================================================
+
+    function setupListener(useComposite) {
+      let query;
+      if (useComposite) {
+        query = db.collection(NOTICES_COLLECTION)
+          .where('active', '==', true)
+          .orderBy('createdAt', 'desc');
+      } else {
+        // Fallback bez orderBy (ne treba composite index)
+        query = db.collection(NOTICES_COLLECTION)
+          .where('active', '==', true);
+      }
+
+      return query.onSnapshot(snapshot => {
+        const container = document.getElementById('notices-scroll-container');
+        container.innerHTML = '';
+
+        const docs = [];
+        snapshot.forEach(doc => docs.push({ id: doc.id, ...doc.data() }));
+
+        // Ručni sort po createdAt (bitno za fallback mode)
+        docs.sort((a, b) => {
+          const ta = a.createdAt ? a.createdAt.toMillis() : 0;
+          const tb = b.createdAt ? b.createdAt.toMillis() : 0;
+          return tb - ta;
+        });
+
+        // Filtriraj hitno-popup (oni idu u emergency overlay)
+        const visible = docs.filter(d => d.priority !== 'hitno-popup');
+        const images  = docs.filter(d => d.imageUrl).map(d => d.imageUrl);
+
+        console.log('[Notices] Kolekcija: "' + NOTICES_COLLECTION + '" | Učitano:', visible.length, 'obavijesti');
+
+        if (visible.length === 0) {
+          showScreensaver(true, images);
+        } else {
+          showScreensaver(false);
+          stopSlideshow();
+          visible.forEach((notice, i) => {
+            const card = createNoticeCard(notice, i);
+            container.appendChild(card);
+          });
+          // Auto scroll
+          startAutoScroll(container);
+        }
+      }, err => {
+        console.error('[Notices] Firestore greška:', err.code, err.message);
+        if (err.code === 'failed-precondition' && useComposite) {
+          console.warn('[Notices] Composite index nedostaje — koristim fallback query bez orderBy...');
+          console.warn('[Notices] Za kreiranje indexa: Firebase Console → Firestore → Indexes → dodaj:');
+          console.warn('[Notices]   Kolekcija: notices | Polja: active (ASC) + createdAt (DESC)');
+          // Pokušaj ponovo bez composite indexa
+          setupListener(false);
+        } else if (err.code === 'permission-denied') {
+          console.error('[Notices] Firestore Rules blokira čitanje! Firebase → Firestore → Rules:');
+          console.error('[Notices]   allow read, write: if true;');
+          showFirebaseError();
+        } else {
+          console.error('[Notices] Neočekivana greška:', err);
+        }
+      });
+    }
+
+    setupListener(true); // Pokušaj composite query prvo
+  }
+
+  // ==============================================================
+  // 11. KREIRANJE NOTICE KARTICE
+  // ==============================================================
+  function createNoticeCard(notice, index) {
+    validateNoticeForDisplay(notice);
+    const card = document.createElement('div');
+    card.className = `notice-card glass priority-${notice.priority || 'normal'}`;
+    card.style.animationDelay = (index * 0.1) + 's';
+
+    const priority = notice.priority || 'normal';
+    const badgeClass = 'badge-' + priority;
+    // Ikona/oznaka po kategoriji
+    const catIconMap = {
+      hitno:      '🔴 HITNO',
+      vazno:      '⚠️ VAŽNO',
+      takmicenje: '🏆 TAKMIČENJE',
+      matura:     '🎓 MATURA',
+      ekskurzija: '🚌 EKSKURZIJA',
+      priredba:   '🎭 PRIREDBA',
+      roditeljski:'👨‍👩‍👧 RODITELJSKI',
+    };
+    const badgeText = catIconMap[notice.category || priority] || catIconMap[priority] || 'ℹ️ INFO';
+
+    const date = notice.createdAt
+      ? new Date(notice.createdAt.toMillis()).toLocaleString('bs-BA', {
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit'
+        })
+      : '';
+
+    card.innerHTML = `
+      <div class="notice-badge ${badgeClass}">${badgeText}</div>
+      <div class="notice-title">${escHtml(notice.title || '')}</div>
+      <div class="notice-content">${escHtml(notice.content || '')}</div>
+      ${notice.author || date ? `
+        <div class="notice-meta">
+          ${notice.author ? `<span>👤 ${escHtml(notice.author)}</span>` : ''}
+          ${date           ? `<span>🕐 ${date}</span>` : ''}
+          ${notice.expires ? `<span>⏰ Ističe: ${escHtml(notice.expires)}</span>` : ''}
+        </div>` : ''}
+      ${notice.imageUrl ? `<img src="${escHtml(notice.imageUrl)}" style="width:100%;max-height:200px;object-fit:contain;background:rgba(0,10,30,0.5);border-radius:6px;margin-top:8px;border:1px solid rgba(0,180,255,0.15);" loading="lazy" onerror="this.style.display='none'"/>` : ''}
+    `;
+
+    return card;
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ==============================================================
+  // 12. SCREENSAVER + SLIDESHOW
+  // ==============================================================
+  function showScreensaver(show, images) {
+    const ss   = document.getElementById('screensaver');
+    const sc   = document.getElementById('slideshow-container');
+    const cont = document.getElementById('notices-scroll-container');
+
+    if (show) {
+      cont.style.display = 'none';
+
+      // Kombiniraj slike iz notices i iz slideshowImages (slideshow kolekcija)
+      const allImages = [];
+      if (images && images.length > 0) {
+        images.forEach(u => { if (!allImages.includes(u)) allImages.push(u); });
+      }
+      // Dodaj slike iz slideshow kolekcije koje vec imamo
+      slideshowImages.forEach(u => { if (!allImages.includes(u)) allImages.push(u); });
+
+      if (allImages.length > 0) {
+        slideshowImages = allImages;
+        ss.classList.remove('active'); // Sakrij prazan screensaver
+        sc.classList.add('active');
+        startSlideshow(allImages);
+      } else {
+        sc.classList.remove('active');
+        stopSlideshow();
+        ss.classList.add('active');
+      }
+    } else {
+      ss.classList.remove('active');
+      sc.classList.remove('active');
+      cont.style.display = '';
+      stopSlideshow();
+    }
+  }
+
+  // startSlideshow je definisana u sekciji 27 (Slideshow Kontrola) — napredna verzija sa random + fade
+  // Privremeni placeholder dok se sekcija 27 ne učita (JS hoisting osigurava da sekcija 27 pobijedi)
+
+  function stopSlideshow() {
+    if (slideshowTimer) { clearInterval(slideshowTimer); slideshowTimer = null; }
+  }
+
+  // Auto scroll obavijesti
+  let autoScrollTimer = null;
+  function startAutoScroll(container) {
+    if (autoScrollTimer) clearInterval(autoScrollTimer);
+    let dir = 1;
+    let paused = false;
+    autoScrollTimer = setInterval(() => {
+      if (paused) return;
+      // Samo scrollaj ako ima šta za scrollati
+      if (container.scrollHeight <= container.clientHeight) return;
+      container.scrollTop += dir;
+      if (dir === 1 && container.scrollTop + container.clientHeight >= container.scrollHeight - 4) {
+        // Došli smo do dna — pauziraj 3s pa idi gore
+        paused = true;
+        setTimeout(() => { dir = -1; paused = false; }, 3000);
+      } else if (dir === -1 && container.scrollTop <= 0) {
+        // Došli smo do vrha — pauziraj 2s pa idi dole
+        paused = true;
+        setTimeout(() => { dir = 1; paused = false; }, 2000);
+      }
+    }, 40);
+  }
+
+  // ==============================================================
+  // 13. LISTENER — TICKER TEKST
+  // ==============================================================
+  function listenToTicker() {
+    db.collection('settings').doc('ticker')
+      .onSnapshot(doc => {
+        if (!doc.exists) return;
+        const data = doc.data();
+        const tickerText = document.getElementById('ticker-text');
+        const tickerBar  = document.getElementById('ticker-bar');
+        const tickerLabel = document.getElementById('ticker-label');
+
+        if (data.text) {
+          tickerText.textContent = data.text;
+        }
+        if (data.speed) {
+          document.documentElement.style.setProperty('--ticker-speed', data.speed + 's');
+          tickerText.style.animationDuration = data.speed + 's';
+        }
+        if (data.bgColor) {
+          tickerBar.style.background = data.bgColor;
+          document.documentElement.style.setProperty('--ticker-bg', data.bgColor);
+        }
+        if (data.textColor) {
+          document.documentElement.style.setProperty('--ticker-text', data.textColor);
+          tickerText.style.color = data.textColor;
+        }
+        if (data.label) {
+          tickerLabel.textContent = data.label;
+        }
+        console.log('[Ticker] Ažuriran');
+      }, err => console.warn('[Ticker] Greška:', err));
+  }
+
+  // ==============================================================
+  // 14. LISTENER — HITNI ALERT POPUP
+  // ==============================================================
+  function listenToEmergency() {
+    // Jednostavan query bez composite indexa
+    db.collection(NOTICES_COLLECTION)
+      .where('priority', '==', 'hitno-popup')
+      .onSnapshot(snapshot => {
+        const overlay   = document.getElementById('emergency-overlay');
+        const msgEl     = document.getElementById('emergency-message');
+        const timeEl    = document.getElementById('emergency-time');
+
+        // Filtriraj samo aktivne
+        const docs = [];
+        snapshot.forEach(doc => {
+          const d = doc.data();
+          if (d.active !== false) docs.push({ id: doc.id, ...d });
+        });
+
+        if (docs.length === 0) {
+          overlay.classList.remove('active');
+          console.log('[Emergency] Nema aktivnih hitnih upozorenja');
+          return;
+        }
+
+        // Uzmi prvu/najnoviju hitnu obavijest
+        docs.sort((a, b) => {
+          const ta = a.createdAt ? a.createdAt.toMillis() : 0;
+          const tb = b.createdAt ? b.createdAt.toMillis() : 0;
+          return tb - ta;
+        });
+
+        const emergency = docs[0];
+        const titleEl   = document.getElementById('emergency-title');
+        titleEl.textContent = emergency.title || 'HITNO UPOZORENJE';
+        msgEl.textContent   = emergency.content || 'Molimo sačekajte dalja uputstva.';
+
+        const ts = emergency.createdAt
+          ? new Date(emergency.createdAt.toMillis()).toLocaleTimeString('bs-BA', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        timeEl.textContent = ts ? 'Objavljeno: ' + ts : '';
+        overlay.classList.add('active');
+        console.log('[Emergency] Aktivno hitno upozorenje:', emergency.title);
+      }, err => console.warn('[Emergency] Greška:', err));
+  }
+
+  // ==============================================================
+  // 15. UČITAVANJE DRUGE SMJENE IZ FIREBASE
+  // ==============================================================
+
+  // Podrazumijevani raspored DRUGE SMJENE (ako Firebase nema custom raspored)
+  const SCHEDULE_SECOND_SHIFT_DEFAULT = [
+    { id: 1,    type: 'period', name: '1. Čas',       start: '13:15', end: '14:00' },
+    { id: 'b1', type: 'break',  name: 'Odmor',         start: '14:00', end: '14:05' },
+    { id: 2,    type: 'period', name: '2. Čas',        start: '14:05', end: '14:50' },
+    { id: 'b2', type: 'break',  name: 'Odmor',         start: '14:50', end: '14:55' },
+    { id: 3,    type: 'period', name: '3. Čas',        start: '14:55', end: '15:40' },
+    { id: 'b3', type: 'break',  name: 'Veliki Odmor',  start: '15:40', end: '15:55' },
+    { id: 4,    type: 'period', name: '4. Čas',        start: '15:55', end: '16:40' },
+    { id: 'b4', type: 'break',  name: 'Odmor',         start: '16:40', end: '16:45' },
+    { id: 5,    type: 'period', name: '5. Čas',        start: '16:45', end: '17:30' },
+    { id: 'b5', type: 'break',  name: 'Odmor',         start: '17:30', end: '17:35' },
+    { id: 6,    type: 'period', name: '6. Čas',        start: '17:35', end: '18:20' },
+    { id: 'b6', type: 'break',  name: 'Odmor',         start: '18:20', end: '18:30' },
+    { id: 7,    type: 'period', name: '7. Čas',        start: '18:30', end: '19:15' },
+  ];
+
+  function loadSecondShift() {
+    db.collection('settings').doc('schedule')
+      .onSnapshot(doc => {
+        if (!doc.exists) {
+          // Nema dokumenta — ostani na prvoj smjeni
+          activeSchedule = SCHEDULE_FIRST_SHIFT;
+          parsedSchedule = parseSchedule(activeSchedule);
+          document.getElementById('schedule-title').textContent = '📅 Raspored · Prva Smjena';
+          renderScheduleList(parsedSchedule, null);
+          return;
+        }
+        const data = doc.data();
+
+        if (data.activeShift === 'second') {
+          console.log('[Schedule] Prebacujem na drugu smjenu');
+          // Koristi custom raspored ako postoji, inače default
+          if (data.secondShift && data.secondShift.length > 0) {
+            activeSchedule = data.secondShift;
+          } else {
+            activeSchedule = SCHEDULE_SECOND_SHIFT_DEFAULT;
+            console.log('[Schedule] Koristim podrazumijevanu drugu smjenu (13:15–19:15)');
+          }
+          parsedSchedule = parseSchedule(activeSchedule);
+          document.getElementById('schedule-title').textContent = '📅 Raspored · Druga Smjena';
+          renderScheduleList(parsedSchedule, null);
+        } else {
+          // Prva smjena (default)
+          activeSchedule = SCHEDULE_FIRST_SHIFT;
+          parsedSchedule = parseSchedule(activeSchedule);
+          document.getElementById('schedule-title').textContent = '📅 Raspored · Prva Smjena';
+          renderScheduleList(parsedSchedule, null);
+        }
+      }, err => console.warn('[Schedule] Greška:', err));
+  }
+
+  // ==============================================================
+  // 16. SCHOOL NAME + LOGO IZ FIREBASE
+  // ==============================================================
+  function listenToSchoolSettings() {
+    db.collection('settings').doc('school')
+      .onSnapshot(doc => {
+        if (!doc.exists) return;
+        const data = doc.data();
+        if (data.name)     document.getElementById('school-name').textContent     = data.name;
+        if (data.subtitle) document.getElementById('school-subtitle').textContent = data.subtitle;
+        if (data.logo) {
+          const logoEl  = document.getElementById('school-logo');
+          const ssLogo  = document.getElementById('screensaver-logo');
+          // Provjeri da li je URL slike
+          if (data.logo.startsWith('http') || data.logo.startsWith('data:')) {
+            logoEl.innerHTML  = `<img src="${data.logo}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.parentElement.textContent='🏫'" />`;
+            if (ssLogo) ssLogo.innerHTML = `<img src="${data.logo}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.parentElement.textContent='🏫'" />`;
+          } else {
+            logoEl.textContent  = data.logo;
+            if (ssLogo) ssLogo.textContent = data.logo;
+          }
+        }
+        if (data.tickerDefaultText) {
+          document.getElementById('ticker-text').textContent = data.tickerDefaultText;
+        }
+      }, err => console.warn('[School] Greška:', err));
+  }
+
+  // ==============================================================
+  // 16b. LISTENER — POSTAVKE/SKOLA (Sistemske postavke iz novog admin panela)
+  // ==============================================================
+  // Ova kolekcija prima: { tema: 'dark-blue'|'gold'|'red', aktivnaSmjena: '1'|'2' }
+  // i odmah primjenjuje promjene na ekran u realnom vremenu.
+  function listenToSkolskePostavke() {
+    if (!db) return;
+    db.collection('postavke').doc('skola')
+      .onSnapshot(doc => {
+        if (!doc.exists) return;
+        const data = doc.data();
+
+        // Primijeni temu (ova kolekcija ima prednost)
+        if (data.tema) {
+          applyTheme(data.tema);
+          console.log('[SkolskePostavke] Tema primijenjena:', data.tema);
+        }
+
+        // Primijeni smjenu — ako je aktivna smjena 2, koristi drugu smjenu
+        if (data.aktivnaSmjena) {
+          const isSecond = data.aktivnaSmjena === '2';
+          if (isSecond) {
+            if (activeSchedule === SCHEDULE_FIRST_SHIFT) {
+              // Prebaci na drugu smjenu — koristi custom ili default
+              activeSchedule = SCHEDULE_SECOND_SHIFT_DEFAULT;
+              parsedSchedule = parseSchedule(activeSchedule);
+              document.getElementById('schedule-title').textContent = '📅 Raspored · Druga Smjena';
+              renderScheduleList(parsedSchedule, null);
+              console.log('[SkolskePostavke] Prebačeno na drugu smjenu');
+            }
+          } else {
+            if (activeSchedule !== SCHEDULE_FIRST_SHIFT) {
+              activeSchedule = SCHEDULE_FIRST_SHIFT;
+              parsedSchedule = parseSchedule(activeSchedule);
+              document.getElementById('schedule-title').textContent = '📅 Raspored · Prva Smjena';
+              renderScheduleList(parsedSchedule, null);
+              console.log('[SkolskePostavke] Prebačeno na prvu smjenu');
+            }
+          }
+        }
+      }, err => console.warn('[SkolskePostavke] Greška:', err));
+  }
+
+  // ==============================================================
+  // 17. PRAZNICI IZ FIREBASE (dinamičko učitavanje)
+  // ==============================================================
+  function loadHolidaysFromFirebase() {
+    db.collection('settings').doc('holidays')
+      .get()
+      .then(doc => {
+        if (!doc.exists) return;
+        const data = doc.data();
+        if (data.dates && Array.isArray(data.dates)) {
+          data.dates.forEach(d => {
+            if (!HOLIDAYS.includes(d)) HOLIDAYS.push(d);
+          });
+          console.log('[Holidays] Učitano', data.dates.length, 'praznika iz baze');
+        }
+      })
+      .catch(e => console.warn('[Holidays] Greška:', e));
+  }
+
+  // ==============================================================
+  // 18. GLAVNI LOOP — 1 sekunda
+  // ==============================================================
+  setInterval(() => {
+    updateScheduleDisplay();
+    // Bell check — svake sekunde, ali zvoni samo jedanput po minutu
+    const t = getSarajevoTime();
+    const nowSec = t.h * 3600 + t.m * 60 + t.s;
+    checkBellEvents(nowSec);
+  }, 1000);
+  updateScheduleDisplay();
+
+  // ==============================================================
+  // 19. INICIJALIZACIJA
+  // ==============================================================
+  window.addEventListener('DOMContentLoaded', function() {
+    console.log('[App] Inicijalizacija školske oglasne ploče...');
+
+    // Ukloni page transition overlay
+    setTimeout(() => {
+      const pt = document.getElementById('page-transition');
+      if (pt) pt.remove();
+    }, 1300);
+
+    // Inicijalni screensaver
+    showScreensaver(true, []);
+
+    // Firebase — sve listeners su unutar initFirebase()
+    try {
+      initFirebase();
+    } catch(e) {
+      console.error('[Init] Firebase pokretanje neuspješno:', e);
+      showFirebaseError();
+    }
+
+    console.log('[App] Sistem spreman!');
+  });
+
+  // ==============================================================
+  // 20. ANTI-SLEEP — Spriječi gašenje ekrana
+  // ==============================================================
+  (function keepAwake() {
+    // Wake Lock API (moderni browseri)
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          const wl = await navigator.wakeLock.request('screen');
+          console.log('[WakeLock] Aktivan');
+          document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState === 'visible') {
+              try { await navigator.wakeLock.request('screen'); } catch(e) {}
+            }
+          });
+        }
+      } catch(e) {
+        console.warn('[WakeLock] Nije dostupan:', e.message);
+      }
+    }
+    requestWakeLock();
+
+    // Fallback — simuliraj aktivnost svakih 30 sekundi
+    setInterval(() => {
+      const now = getNow();
+      document.title = '🏫 Oglasna Ploča · ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    }, 30000);
+  })();
+
+  // ==============================================================
+  // 21. ERROR HANDLING — Globalni handler
+  // ==============================================================
+  window.addEventListener('unhandledrejection', e => {
+    console.warn('[App] Neuhvaćena Promise greška:', e.reason);
+  });
+
+  window.addEventListener('error', e => {
+    console.error('[App] JS greška:', e.message, 'u', e.filename, 'linija', e.lineno);
+  });
+
+  // ==============================================================
+  // 22. KONZOLNA PORUKA — INFO O SISTEMU
+  // ==============================================================
+  // ==============================================================
+  // 23. DEŽURNI UČENICI — Učitavanje za danas (sa rotacijom)
+  // ==============================================================
+  function loadTodayDutyStudents() {
+    if (!db) return;
+    const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+
+    db.collection('dutyStudents').doc(today).onSnapshot(doc => {
+      const el = document.getElementById('duty-display-list');
+      if (!el) return;
+
+      // Sakrij boks ako nema podataka
+      const card = document.getElementById('duty-card');
+
+      if (!doc.exists || !doc.data().names || doc.data().names.length === 0) {
+        if (card) card.style.display = 'none';
+        return;
+      }
+
+      if (card) card.style.display = '';
+      const data = doc.data();
+      let html = '';
+
+      data.names.forEach(name => {
+        html += `<div class="duty-name-item">
+          <span class="duty-name-icon">✦</span>
+          <span>${escHtml(name)}</span>
+        </div>`;
+      });
+
+      if (data.class) {
+        html += `<div style="margin-top:6px; font-size:calc(10px * var(--scale)); color:var(--text-muted); text-align:right;">Odjeljenje: ${escHtml(data.class)}</div>`;
+      }
+
+      el.innerHTML = html;
+      console.log('[Duty] Dežurni učenici učitani:', data.names.join(', '));
+    }, err => {
+      console.warn('[Duty] Greška:', err);
+      const card = document.getElementById('duty-card');
+      if (card) card.style.display = 'none';
+    });
+  }
+
+  // ==============================================================
+  // 24. ŠKOLSKI DOGAĐAJI — Prikaz nadolazećih
+  // ==============================================================
+  const EVENT_ICONS = {
+    ekskurzija: '🚌', matura: '🎓', priredba: '🎭',
+    roditeljski: '👨‍👩‍👧', takmicenje: '🏆', ostalo: '📌',
+  };
+
+  function listenToEvents() {
+    if (!db) return;
+
+    // Jednostavan query bez composite indexa + client-side filter/sort
+    db.collection('events')
+      .where('active', '==', true)
+      .onSnapshot(snap => {
+        const el = document.getElementById('events-display-list');
+        const card = document.getElementById('events-card');
+        if (!el) return;
+
+        const now = new Date().toISOString().slice(0, 16);
+
+        // Filtriraj samo buduće i sortiraj
+        const upcoming = [];
+        snap.forEach(doc => {
+          const d = doc.data();
+          if (d.datetime >= now) upcoming.push(d);
+        });
+        upcoming.sort((a, b) => a.datetime > b.datetime ? 1 : -1);
+
+        if (upcoming.length === 0) {
+          if (card) card.style.display = 'none';
+          return;
+        }
+
+        if (card) card.style.display = '';
+        let html = '';
+        upcoming.slice(0, 4).forEach(d => {
+          const icon = EVENT_ICONS[d.type] || '📌';
+          const dtObj = new Date(d.datetime);
+          const dtStr = dtObj.toLocaleString('bs-BA', {
+            day:'2-digit', month:'2-digit',
+            hour:'2-digit', minute:'2-digit'
+          });
+          html += `<div class="event-display-item">
+            <div class="event-display-type">${icon} ${d.type || 'Događaj'}</div>
+            <div class="event-display-title">${escHtml(d.title || '')}</div>
+            <div class="event-display-date">📅 ${dtStr}</div>
+            ${d.location ? `<div class="event-display-location">📍 ${escHtml(d.location)}</div>` : ''}
+          </div>`;
+        });
+        el.innerHTML = html;
+        console.log('[Events] Učitano', upcoming.length, 'nadolazećih događaja');
+      }, err => {
+        console.warn('[Events] Greška:', err);
+        const card = document.getElementById('events-card');
+        if (card) card.style.display = 'none';
+      });
+  }
+
+  console.log('%c🏫 ŠKOLSKA OGLASNA PLOČA', 'color:#00b4ff;font-size:18px;font-weight:bold;');
+  console.log('%c📌 Firestore Collections koje se koriste:', 'color:#7ab8d4;font-size:12px;');
+  console.log('%c   • notices (NOTICES_COLLECTION) — {title, content, priority, active, createdAt, author, expires, imageUrl}', 'color:#00ff88;font-weight:bold;');
+  console.log('%c   • settings/ticker   — {text, speed, bgColor, textColor, label}', 'color:#3a6080;');
+  console.log('%c   • settings/school   — {name, subtitle, logo, tickerDefaultText}', 'color:#3a6080;');
+  console.log('%c   • settings/schedule — {activeShift, secondShift[]}', 'color:#3a6080;');
+  console.log('%c   • settings/holidays — {dates: ["MM-DD", ...]}', 'color:#3a6080;');
+  console.log('%c   • settings/display  — {theme, slideshowSpeed, slideshowRandom, slideshowAutoDelete}', 'color:#3a6080;');
+  console.log('%c   • postavke/skola    — {tema: "dark-blue"|"gold"|"red", aktivnaSmjena: "1"|"2"}', 'color:#00ff88;');
+  console.log('%c   • dutyStudents/{YYYY-MM-DD} — {date, names[], class, updatedAt}', 'color:#3a6080;');
+  console.log('%c   • events          — {title, type, datetime, location, description, active}', 'color:#3a6080;');
+  console.log('%c   • logs            — {action, details, type, user, timestamp}', 'color:#3a6080;');
+  console.log('%c   • _system/time    — {serverTime: serverTimestamp()}  (za clock sync)', 'color:#3a6080;');
+  console.log('%c⚡ Priority vrijednosti: "normal" | "vazno" | "hitno" | "hitno-popup"', 'color:#ffe600;');
+  console.log('%c⚠️  Ako obavijesti ne prikazuju: provjeri Firestore Rules i Indexes!', 'color:#ff7700;font-weight:bold;');
+  console.log('%c⚙️  System made by Edva Xiaomi and Edvin Prijic', 'color:#00fff7; font-size:11px; font-style:italic;');
+
+  // ==============================================================
+  // 25. TEMA SISTEM — Primjena teme iz Firebase settings/display
+  // ==============================================================
+  function applyTheme(themeName) {
+    const body = document.body;
+    body.classList.remove('theme-gold', 'theme-red');
+    if (themeName === 'gold') body.classList.add('theme-gold');
+    else if (themeName === 'red') body.classList.add('theme-red');
+    // default = dark-blue (nema klase, samo :root varijable)
+    console.log('[Theme] Primijenjena tema:', themeName || 'dark-blue');
+  }
+
+  function listenToTheme() {
+    // Tema se primjenjuje kroz listenToSlideshowSettings() koji sluša isti doc.
+    // Ova funkcija ostaje prazna da ne pravi duplikat listenera na settings/display.
+    // applyTheme() se poziva direktno iz listenToSlideshowSettings.
+    console.log('[Theme] Tema sistem aktivan — sluša kroz listenToSlideshowSettings()');
+  }
+
+  // ==============================================================
+  // 26. AUTO RECONNECT & OFFLINE DETECTION
+  // ==============================================================
+  (function initOfflineDetection() {
+    const alertEl    = document.getElementById('offline-alert');
+    const labelEl    = document.getElementById('offline-reconnect-label');
+    let reconnectTimer = null;
+    let attemptCount   = 0;
+    let isOffline      = false;
+
+    function showOfflineAlert() {
+      if (!alertEl) return;
+      alertEl.classList.add('show');
+    }
+
+    function hideOfflineAlert() {
+      if (!alertEl) return;
+      alertEl.classList.remove('show');
+    }
+
+    function setOffline(offline) {
+      if (offline === isOffline) return;
+      isOffline = offline;
+      if (offline) {
+        showOfflineAlert();
+        startReconnect();
+        console.warn('[Offline] Nema internet konekcije!');
+      } else {
+        hideOfflineAlert();
+        stopReconnect();
+        attemptCount = 0;
+        console.log('[Offline] Konekcija obnovljena!');
+      }
+    }
+
+    function startReconnect() {
+      stopReconnect();
+      reconnectTimer = setInterval(() => {
+        attemptCount++;
+        if (labelEl) labelEl.textContent = 'Pokušaj #' + attemptCount + ' za 5s...';
+        // Ping Firebase da provjerimo konekciju
+        fetch('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js', {
+          method: 'HEAD',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000)
+        })
+        .then(() => {
+          setOffline(false);
+          // Pokušaj reinicijalizovati Firebase listeners ako je db dostupan
+          if (window.db) {
+            try {
+              listenToNotices();
+              listenToSchoolSettings();
+              listenToSkolskePostavke();
+              listenToTicker();
+              listenToEmergency();
+              loadSecondShift();
+              listenToSlideshowSettings();
+              console.log('[Reconnect] Firebase listeneri ponovo pokrenuti');
+            } catch(e) { console.warn('[Reconnect] Greška ponovnog pokretanja:', e); }
+          }
+        })
+        .catch(() => {
+          if (labelEl) labelEl.textContent = 'Nema veze — ponovni pokušaj za 5s';
+          console.warn('[Reconnect] Pokušaj ' + attemptCount + ' neuspješan');
+        });
+      }, 5000);
+    }
+
+    function stopReconnect() {
+      if (reconnectTimer) { clearInterval(reconnectTimer); reconnectTimer = null; }
+    }
+
+    // Browser online/offline eventi
+    window.addEventListener('online',  () => setOffline(false));
+    window.addEventListener('offline', () => setOffline(true));
+
+    // Inicijalni check
+    if (!navigator.onLine) setOffline(true);
+
+    // Periodični ping svakih 30 sekundi kao backup detekcija
+    setInterval(() => {
+      if (!navigator.onLine) {
+        setOffline(true);
+      }
+    }, 30000);
+
+    console.log('[OfflineDetection] Inicijalizovana');
+  })();
+
+  // ==============================================================
+  // 27. SLIDESHOW KONTROLA — Brzina, Random, Fade, Auto-delete
+  // ==============================================================
+  let slideshowSettings = {
+    speed:      6000,   // ms po slici
+    random:     false,  // nasumičan raspored
+    autoDelete: 0,      // 0 = isključeno; X = obriši starije od X dana
+  };
+
+  // Proširena verzija startSlideshow sa podrškom za random + fade
+  // Zamjenjuje originalnu funkciju iz sekcije 12
+  function startSlideshow(images) {
+    stopSlideshow();
+    const container = document.getElementById('slideshow-container');
+    container.innerHTML = '';
+
+    // Primijeni auto-delete filter
+    let imgs = filterOldImages([...images], slideshowSettings.autoDelete);
+    if (imgs.length === 0) imgs = [...images]; // Fallback ako su sve filtrirane
+
+    // Nasumičan raspored (Fisher-Yates shuffle)
+    if (slideshowSettings.random) {
+      for (let i = imgs.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [imgs[i], imgs[j]] = [imgs[j], imgs[i]];
+      }
+      console.log('[Slideshow] Random redosljed aktiviran');
+    }
+
+    imgs.forEach((url, i) => {
+      const div = document.createElement('div');
+      div.className = 'slide-image' + (i === 0 ? ' active' : '');
+      div.style.backgroundImage = `url('${url.replace(/'/g, "%27")}')`;
+      div.style.backgroundSize = 'cover';
+      div.style.backgroundPosition = 'center';
+      container.appendChild(div);
+    });
+
+    slideshowIndex = 0;
+    const speed = slideshowSettings.speed || 6000;
+
+    slideshowTimer = setInterval(() => {
+      const slides = container.querySelectorAll('.slide-image');
+      if (slides.length === 0) return;
+      // Fade out current → Fade in next (CSS transition handles the smooth fade)
+      slides[slideshowIndex].classList.remove('active');
+      slideshowIndex = (slideshowIndex + 1) % slides.length;
+      slides[slideshowIndex].classList.add('active');
+    }, speed);
+
+    console.log('[Slideshow] Pokrenuto:', imgs.length, 'slika | brzina:', speed + 'ms | random:', slideshowSettings.random);
+  }
+
+  // Ucitaj slike iz 'slideshow' kolekcije u Firestoreu
+  function listenToSlideshowCollection() {
+    if (!db) return;
+    db.collection('slideshow')
+      .where('active', '==', true)
+      .onSnapshot(snap => {
+        const urls = [];
+        snap.forEach(doc => {
+          const d = doc.data();
+          if (d.url) urls.push(d.url);
+        });
+        // Merge sa slikama iz notices (slideshowImages su vec postavljene iz notices)
+        const noticeImages = slideshowImages.filter(u => !urls.includes(u));
+        const allImages = [...urls, ...noticeImages];
+        if (allImages.length > 0) {
+          slideshowImages = allImages;
+          // Ako screensaver aktivan - pokreni/osvjezi slideshow
+          const sc = document.getElementById('slideshow-container');
+          if (sc && sc.classList.contains('active')) {
+            startSlideshow(allImages);
+          }
+          console.log('[Slideshow] Kolekcija ucitana:', urls.length, 'slideshow slika +', noticeImages.length, 'notice slika');
+        }
+      }, err => console.warn('[SlideshowCollection] Greška:', err));
+  }
+
+  // Listener za slideshow + tema settings iz Firebase (settings/display doc)
+  function listenToSlideshowSettings() {
+    if (!db) return;
+    db.collection('settings').doc('display')
+      .onSnapshot(doc => {
+        if (!doc.exists) return;
+        const data = doc.data();
+
+        const speedChanged  = data.slideshowSpeed !== undefined && data.slideshowSpeed !== slideshowSettings.speed;
+        const randomChanged = data.slideshowRandom !== undefined && data.slideshowRandom !== slideshowSettings.random;
+
+        if (data.slideshowSpeed      !== undefined) slideshowSettings.speed      = data.slideshowSpeed;
+        if (data.slideshowRandom     !== undefined) slideshowSettings.random     = data.slideshowRandom;
+        if (data.slideshowAutoDelete !== undefined) slideshowSettings.autoDelete = data.slideshowAutoDelete;
+
+        // Tema se primjenjuje i ovdje i u listenToTheme (oba slušaju isti doc)
+        if (data.theme) applyTheme(data.theme);
+
+        // Restart slideshowa samo ako se relevantni setting promijenio i slideshow je aktivan
+        if ((speedChanged || randomChanged) && slideshowImages && slideshowImages.length > 0) {
+          console.log('[Slideshow] Settings promijenjeni → restart slideshow');
+          startSlideshow(slideshowImages);
+        }
+      }, err => console.warn('[SlideshowSettings] Greška:', err));
+  }
+
+  // Filtriraj stare slike po datumu iz URL-a (timestamp u Firebase Storage putanji)
+  function filterOldImages(images, maxDays) {
+    if (!maxDays || maxDays === 0) return images;
+    const cutoff = Date.now() - (maxDays * 24 * 60 * 60 * 1000);
+    return images.filter(img => {
+      const match = img.match(/notices%2F(\d{13})/);
+      if (match) {
+        return parseInt(match[1]) > cutoff;
+      }
+      return true; // Zadrži ako ne možemo odrediti starost
+    });
+  }
+
+  // ==============================================================
+  // 28. FULLSCREEN LOCK SISTEM
+  // ==============================================================
+  (function initFullscreenLock() {
+    const hintEl = document.getElementById('fullscreen-hint');
+    let hintTimer = null;
+    let fullscreenActive = false;
+
+    // Zatraži fullscreen (naša interna funkcija — ne shadowa native API)
+    function requestFullscreenLock() {
+      const el = document.documentElement;
+      const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+      if (fn) {
+        fn.call(el).then(() => {
+          fullscreenActive = true;
+          hideHint();
+          console.log('[Fullscreen] Fullscreen aktiviran');
+        }).catch(e => {
+          console.warn('[Fullscreen] Nije moguće aktivirati:', e.message);
+        });
+      }
+    }
+
+    // Eksponuj za HTML onclick atribut na hint dugmetu
+    window.requestFullscreen = requestFullscreenLock;
+
+    function hideHint() {
+      if (hintEl) hintEl.classList.remove('show');
+      if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+    }
+
+    function showHint() {
+      if (!hintEl) return;
+      hintEl.classList.add('show');
+      // Auto sakrij hint nakon 10 sekundi (ne agresivno)
+      if (hintTimer) clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => {
+        hintEl.classList.remove('show');
+      }, 10000);
+    }
+
+    // Detektuj promjenu fullscreen stanja
+    document.addEventListener('fullscreenchange', onFSChange);
+    document.addEventListener('webkitfullscreenchange', onFSChange);
+    document.addEventListener('mozfullscreenchange', onFSChange);
+    document.addEventListener('MSFullscreenChange', onFSChange);
+
+    function onFSChange() {
+      const isFS = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+
+      if (!isFS && fullscreenActive) {
+        // Korisnik je izašao iz fullscreena
+        fullscreenActive = false;
+        console.warn('[Fullscreen] Izlaz iz fullscreena detektovan — prikazujem hint');
+        showHint();
+        // Pokušaj automatski vratiti fullscreen nakon kratke pauze
+        setTimeout(() => {
+          requestFullscreenLock();
+        }, 3000);
+      } else if (isFS) {
+        fullscreenActive = true;
+        hideHint();
+      }
+    }
+
+    // Sprečavaj Escape iz fullscreena (browser ga ionako može blokirati)
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' || e.key === 'F11') {
+        e.preventDefault();
+        e.stopPropagation();
+        // Pokušaj ostati u fullscreen
+        if (!document.fullscreenElement) {
+          setTimeout(() => requestFullscreenLock(), 100);
+        }
+      }
+    }, true);
+
+    // Sprečavaj scroll
+    document.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', e => {
+      if (e.touches.length === 1) e.preventDefault();
+    }, { passive: false });
+
+    // Aktiviraj fullscreen na prvu interakciju ili odmah
+    function tryAutoFullscreen() {
+      if (document.fullscreenElement) return;
+      requestFullscreenLock();
+    }
+
+    // Pokušaj odmah
+    setTimeout(tryAutoFullscreen, 2000);
+
+    // Kao backup — na prvu interakciju korisnika
+    const interactionEvents = ['click', 'touchstart', 'keydown'];
+    function onFirstInteraction() {
+      tryAutoFullscreen();
+      interactionEvents.forEach(ev => document.removeEventListener(ev, onFirstInteraction));
+    }
+    interactionEvents.forEach(ev => document.addEventListener(ev, onFirstInteraction, { once: false }));
+
+    // Periodična provjera svakih 30 sekundi
+    setInterval(() => {
+      if (!document.fullscreenElement && document.visibilityState === 'visible') {
+        console.warn('[Fullscreen] Izgubljen — pokušavam vratiti...');
+        showHint();
+        setTimeout(() => requestFullscreenLock(), 1000);
+      }
+    }, 30000);
+
+    console.log('[FullscreenLock] Inicijalizovana');
+  })();
+
+
+  
+  // ==============================================================
+  // 29. MICRO-MOVEMENT SYSTEM — Prevencija burn-in na plazmi
+  // ==============================================================
+  (function initBurnInProtection() {
+    let microX = 0;
+    let microY = 0;
+    const MICRO_MAX = 4; // max px pomjeranja
+    const app = document.getElementById('app');
+
+    function applyMicroMovement() {
+      // Lagano nasumično pomjeranje svake 3-5 minuta
+      microX = (Math.random() - 0.5) * MICRO_MAX * 2;
+      microY = (Math.random() - 0.5) * MICRO_MAX * 2;
+      if (app) {
+        app.style.transform = `translate(${microX.toFixed(2)}px, ${microY.toFixed(2)}px)`;
+      }
+      console.log('[BurnIn] Micro-movement primjenjen:', microX.toFixed(2), microY.toFixed(2));
+    }
+
+    // Pomjeraj svakih 4 minute
+    setInterval(applyMicroMovement, 4 * 60 * 1000);
+    console.log('[BurnIn] Micro-movement sistem aktivan');
+  })();
+
+  // ==============================================================
+  // 30. CONTENT VALIDATION DISPLAY — Upozorenje za preduge naslove
+  // ==============================================================
+  function validateNoticeForDisplay(notice) {
+    const MAX_TITLE = 80;
+    const MAX_CONTENT = 400;
+    if (notice.title && notice.title.length > MAX_TITLE) {
+      console.warn('[Validation] Predugačak naslov za plazma mode:', notice.title.length, 'znakova');
+    }
+    if (notice.content && notice.content.length > MAX_CONTENT) {
+      console.warn('[Validation] Predugačak sadržaj za plazma mode:', notice.content.length, 'znakova');
+    }
+  }
+
+</script>
+</body>
+</html>
